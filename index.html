@@ -3114,6 +3114,10 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             const c = (catalog.__v === 2 && catalog[f.name + '|' + (f.size || 0)]) ? c0 : { ...c0, cv: null };
             // el título y el autor que muestra Telegram mandan; el nombre del archivo queda de respaldo
             let t0 = c.t || f.tagTitle || m.title, ser = m.ser, idx = m.idx, sub = m.sub; const saga = m.saga; let note = m.note;
+            // nombres que llegan sin puntos ni guiones ("Autor_1_7_Título_ADB"): se recuperan el número y la editorial
+            { const raw = f.name.replace(/\.[^/.]+$/, '').replace(/_/g, ' ').replace(/\s*\(?\b\d\)?\s*$/, '').trim();
+              if (ser == null) { const x = /(?:^|\s)(\d{1,2})[ .](\d{1,2})(?=\s)/.exec(raw); if (x) { ser = +x[1]; idx = +x[2]; } }
+              if (!note || /^\d+$/.test(note)) { const code = raw.split(/[\s()\-]+/).filter(Boolean).pop(); if (code && PUBLISHERS[code.toUpperCase()]) note = code.toUpperCase(); } }
             const pn = parseNum(t0); if (pn) { t0 = pn.rest; if (ser == null) { ser = pn.ser; idx = pn.idx; sub = pn.sub; } }
             if (saga && t0.toLowerCase().startsWith(saga.toLowerCase() + ' - ')) t0 = t0.slice(saga.length + 3).trim();
             { const u = unNote(t0); t0 = u.t; if (!note && u.note) note = u.note; }
