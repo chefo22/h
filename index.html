@@ -4532,8 +4532,10 @@ function syncChunks(m) {
 }
 async function syncFetch(c) {
     c = c || _tgc || await tgGetClient(false);
-    const r = await c.getMessages('me', { search: SYNC_TAG, limit: 30 });
-    const msgs = Array.from(r || []).filter(x => x && x.message && x.message.startsWith(SYNC_TAG));
+    // la búsqueda de Telegram a veces no encuentra un mensaje reciente: se miran también los últimos mensajes
+    const [found, recent] = await Promise.all([c.getMessages('me', { search: SYNC_TAG, limit: 30 }), c.getMessages('me', { limit: 100 })]);
+    const byId = new Map([...Array.from(found || []), ...Array.from(recent || [])].filter(x => x && x.message && x.message.startsWith(SYNC_TAG)).map(x => [x.id, x]));
+    const msgs = [...byId.values()];
     const map = {}; msgs.forEach(x => syncParse(x.message, map));
     _sy.ids = msgs.map(x => ({ id: x.id, text: x.message })).sort((a, b) => a.id - b.id);
     _sy.map = map; _sy.last = Date.now();
@@ -4559,7 +4561,7 @@ function syncFlush() {
 }
 async function syncWrite() {
     const d = _sy.dirty; _sy.dirty = {};
-    if (!_sy.on || !Object.keys(d).length) return;
+    if (!_sy.on || (!Object.keys(d).length && _sy.ids.length < 2)) return;
     try {
         const c = _tgc || await tgGetClient(false); await syncFetch(c);
         for (const h in d) if (!_sy.map[h] || _sy.map[h].s < d[h].s) _sy.map[h] = d[h];
@@ -4572,6 +4574,9 @@ async function syncWrite() {
                 catch (e) { if (!/MESSAGE_NOT_MODIFIED/.test((e && e.message) || '')) throw e; }
             }
         }
+        // mensajes sobrantes (uno por dispositivo): su contenido ya está unido en los primeros, se borran
+        const extra = _sy.ids.slice(chunks.length).map(x => x.id);
+        if (extra.length) { await c.deleteMessages('me', extra, { revoke: true }); _sy.ids.length = chunks.length; }
     } catch (e) { console.warn('sync', e); for (const h in d) if (!_sy.dirty[h]) _sy.dirty[h] = d[h]; }
 }
 // Trae el progreso de todos los libros y sube el que solo tenga este dispositivo
