@@ -772,40 +772,21 @@
             <i class="material-icons st-ic" onclick="loadStore(false)">refresh</i>
             <i class="material-icons st-ic" onclick="toggleStoreConfig()">link</i>
         </div>
-        <div id="st-cfg">
-            <div id="store-list" style="width:100%"></div>
-            <div class="cfg-sec">
-                <div class="cfg-t">Añadir tienda</div>
+        <div id="st-cfg" onclick="if(event.target===this)toggleStoreConfig()">
+          <div class="cfg-box">
+            <div class="cfg-head"><span>CATÁLOGOS</span><i class="material-icons" onclick="toggleStoreConfig()">close</i></div>
+            <div id="store-list"></div>
+            <div class="cfg-add">
+                <input id="store-url" type="password" autocomplete="off" placeholder="@canal o enlace de Telegram">
                 <input id="store-name" placeholder="Nombre (opcional)">
-                <input id="store-url" type="password" autocomplete="off" placeholder="Enlace de MEGA, o tg:@canal / tg:-100123…">
-                <button class="st-btn" onclick="addStore()">Añadir</button>
+                <button class="cfg-go" onclick="addStore()">AÑADIR CATÁLOGO</button>
             </div>
-            <div class="cfg-sec">
-                <div class="cfg-t">Telegram · 1. Claves</div>
-                <input id="tg-id" inputmode="numeric" autocomplete="off" placeholder="api_id">
-                <input id="tg-hash" autocomplete="off" placeholder="api_hash">
-                <button class="st-btn" onclick="tgSaveCreds().then(()=>alert('Claves guardadas.')).catch(e=>alert(e.message))">Guardar claves</button>
-            </div>
-            <div class="cfg-sec">
-                <div class="cfg-t">Telegram · Contraseña 2 pasos (solo si tu cuenta la tiene)</div>
-                <input id="tg-pass" type="password" autocomplete="off" placeholder="Contraseña 2 pasos">
-                <button class="st-btn" onclick="tgSubmit()">Enviar</button>
-                <button class="st-btn st-sec" onclick="location.reload()">Cancelar / reiniciar</button>
-            </div>
-            <div class="cfg-sec">
-                <div class="cfg-t">Telegram · Sin código (QR)</div>
-                <button class="st-btn" onclick="tgLoginQR()">Mostrar QR</button>
-            </div>
-            <div class="cfg-sec">
-                <div class="cfg-t">Telegram · Pegar sesión</div>
-                <input id="tg-sess-in" autocomplete="off" placeholder="Sesión copiada del otro dispositivo">
-                <button class="st-btn" onclick="tgImportSession()">Usar sesión</button>
-            </div>
-            <div class="cfg-sec">
-                <div class="cfg-t">Sincronizar progreso entre dispositivos</div>
-                <button class="st-btn" id="tg-sync-btn" onclick="tgSyncToggle()">Sincronizar progreso: OFF</button>
-            </div>
+            <button class="cfg-go sec" id="tg-sync-btn" onclick="tgSyncToggle()">Sincronizar progreso: OFF</button>
+            <details class="cfg-more"><summary><i class="material-icons">send</i>Conexión con Telegram<i class="material-icons chev">expand_more</i></summary>
+                <div class="cfg-sec"><div class="cfg-t">1 · Claves</div><input id="tg-id" inputmode="numeric" autocomplete="off" placeholder="api_id"><input id="tg-hash" autocomplete="off" placeholder="api_hash"><button class="cfg-go sec" onclick="tgSaveCreds().then(()=>alert('Claves guardadas.')).catch(e=>alert(e.message))">Guardar claves</button></div><div class="cfg-sec"><div class="cfg-t">2 · Entrar con QR</div><button class="cfg-go sec" onclick="tgLoginQR()">Mostrar QR</button></div><label class="cfg-opt">Contraseña de 2 pasos<span class="switch"><input type="checkbox" id="sw-pw" onchange="cfgShow('cfg-pw', this.checked)"><span class="slider"></span></span></label><div class="cfg-sec opt" id="cfg-pw"><div class="cfg-t">Contraseña de 2 pasos (si la tienes)</div><input id="tg-pass" type="password" autocomplete="off" placeholder="Contraseña"><button class="cfg-go sec" onclick="tgSubmit()">Enviar</button><button class="cfg-go sec" onclick="location.reload()">Cancelar / reiniciar</button></div><label class="cfg-opt">Pegar sesión de otro dispositivo<span class="switch"><input type="checkbox" id="sw-ses" onchange="cfgShow('cfg-ses', this.checked)"><span class="slider"></span></span></label><div class="cfg-sec opt" id="cfg-ses"><div class="cfg-t">O pegar la sesión de otro dispositivo</div><input id="tg-sess-in" autocomplete="off" placeholder="Sesión copiada"><button class="cfg-go sec" onclick="tgImportSession()">Usar sesión</button></div>
+            <label class="cfg-opt">Copiar la sesión de este dispositivo<span class="switch"><input type="checkbox" id="cfg-all" onchange="cfgCopy(this.checked)"><span class="slider"></span></span></label></details>
             <div id="tg-status"></div>
+          </div>
         </div>
         <input id="st-q" placeholder="Buscar en la tienda" oninput="renderStore()">
         <div id="store-status"></div>
@@ -936,6 +917,31 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 #st-body.st-anim .st-row .book-card{animation:stRise .7s cubic-bezier(.2,.7,.2,1) backwards;animation-delay:calc(var(--rd,0s) + var(--cd,0s))}
 @media (prefers-reduced-motion:reduce){#st-body.st-anim .st-row h4,#st-body.st-anim .st-row .book-card{animation:none}}
 </style>
+    <style>
+#st-cfg{position:fixed;inset:0;z-index:2100;background:#000a;justify-content:flex-end;gap:0;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;max-height:none!important}
+.cfg-box{width:100%;max-width:480px;max-height:88vh;overflow-y:auto;margin:0 auto;box-sizing:border-box;background:#161616;border-radius:24px 24px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:14px;animation:cfgUp .25s ease}
+.cfg-box>*{flex:none}
+@keyframes cfgUp{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.cfg-head{display:flex;justify-content:space-between;align-items:center;font-size:.65rem;font-weight:900;letter-spacing:4px;color:var(--color-principal)}
+.cfg-head i{cursor:pointer;color:#888}
+#store-list{display:flex;flex-direction:column;gap:8px}
+#store-list .st-srow{background:#1c1c1c;border-radius:16px;padding:12px 14px}
+#store-list .st-srow::before{content:"headphones";font-family:'Material Icons';font-size:22px;color:var(--color-principal)}
+#store-list .st-ic{color:#888;cursor:pointer}
+.cfg-add,.cfg-more .cfg-sec{display:flex;flex-direction:column;gap:8px}
+#st-cfg input{border-radius:14px}
+#st-cfg .cfg-go{width:100%;border:0;border-radius:18px;padding:15px;background:var(--color-principal);color:#fff;font-weight:700;font-size:.85rem;letter-spacing:1px;box-shadow:0 10px 20px rgba(var(--color-principal-rgb),.2);transition:transform .1s}
+#st-cfg .cfg-go.sec{background:#222;box-shadow:none;color:#ddd}
+#st-cfg .cfg-go:active{transform:scale(.97);filter:brightness(1.25)}
+.cfg-more summary{display:flex;align-items:center;gap:10px;list-style:none;cursor:pointer;background:#1c1c1c;border-radius:16px;padding:14px;font-size:.85rem}
+.cfg-more summary::-webkit-details-marker{display:none}
+.cfg-more summary .chev{margin-left:auto;transition:transform .2s}
+.cfg-more[open] summary .chev{transform:rotate(180deg)}
+.cfg-more .cfg-sec{margin-top:10px;background:transparent}
+.cfg-opt{display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding:6px 14px;font-size:.85rem}
+.cfg-more .opt:not(.ver):not(.abierto){display:none}
+</style>
+    <script>document.body.appendChild(document.getElementById('st-cfg'));   // fuera de la tarjeta, para que no lo recorte</script>
     <div id="st-sheet" onclick="if(event.target===this)this.style.display='none'">
         <div class="st-sheetbox">
             <div class="st-cover"></div>
@@ -3012,7 +3018,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             }
             renderStoreList();
             if (storeList.length) loadStore();
-            else document.getElementById('store-status').textContent = "Toca el icono de enlace para añadir tu tienda.";
+            else document.getElementById('store-status').textContent = "Toca el icono de enlace para añadir tu catálogo.";
         } catch (err) {}
     }
     const _storeWait = setInterval(() => { if (typeof db !== 'undefined' && db) { clearInterval(_storeWait); initStore(); } }, 300);
@@ -3042,14 +3048,15 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             const n = document.createElement('span'); n.textContent = s.name; n.title = 'Toca para renombrar'; n.style.cursor = 'text';
             n.onclick = () => renameStore(s.id, n);
             const e = document.createElement('i'); e.className = 'material-icons st-ic'; e.textContent = 'edit'; e.title = 'Renombrar'; e.onclick = () => renameStore(s.id, n);
-            const c = document.createElement('button'); c.className = 'st-btn'; c.textContent = 'Catálogo'; c.onclick = () => buildCatalog(s.id);
+            const c = document.createElement('button'); c.className = 'st-btn'; c.textContent = 'Catálogo'; if (/^(tg:|(https?:\/\/)?t\.me\/)/i.test(s.url)) c.style.display = 'none'; c.onclick = () => buildCatalog(s.id);
             const d = document.createElement('i'); d.className = 'material-icons st-ic'; d.textContent = 'delete'; d.onclick = () => removeStore(s.id);
             r.append(n, e, c, d); el.appendChild(r);
         });
     }
     async function addStore() {
         const ue = document.getElementById('store-url'), ne = document.getElementById('store-name');
-        const url = ue.value.trim(); if (!url) return;
+        let url = ue.value.trim(); if (!url) return;
+        if (!/^(tg:|https?:|t\.me\/)/i.test(url)) url = 'tg:' + url;   // basta con @canal o -100…
         if (!storeList.some(s => s.url === url)) storeList.push({ id: 's' + Date.now().toString(36), name: ne.value.trim() || 'Tienda ' + (storeList.length + 1), url });
         ue.value = ''; ne.value = '';
         await saveStoreList(); renderStoreList(); loadStore();
@@ -3118,7 +3125,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         const status = document.getElementById('store-status');
         if (!storeList.length) {
             storeItems = []; renderStore();
-            status.textContent = "Añade el enlace de una tienda."; document.getElementById('st-cfg').style.display = 'flex';
+            status.textContent = "Añade un catálogo."; document.getElementById('st-cfg').style.display = 'flex';
             return;
         }
         if (!window.mega && storeList.some(x => !/^tg:/i.test(x.url))) { status.textContent = "No se pudo cargar megajs (revisa tu conexión)."; return; }
@@ -4307,7 +4314,15 @@ async function tgGetClient(interactive) {
     return (_tgc = c);
 }
 let _tgWaitFor = null, _tgQR = false;
-const tgStatus = t => { const e = document.getElementById('tg-status'); if (e) { e.textContent = t; try { e.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (x) {} } };
+function cfgShow(id, on) { document.getElementById(id).classList.toggle('abierto', on); if (!on) document.getElementById(id).classList.remove('ver'); }
+async function cfgCopy(on) {
+    if (!on) { if (document.getElementById('tg-sess-out')) tgStatus(''); return; }
+    const r = await dbGet('settings', 'tgSession').catch(() => null);
+    if (r && r.value) tgShowSession(); else tgStatus('Primero conecta Telegram en este dispositivo.');
+}
+const tgStatus = t => {
+    // si Telegram pide la contraseña, su campo aparece aunque las opciones estén ocultas
+    const pw = document.getElementById('cfg-pw'); if (pw && /Escribe (la|su) contraseña|escribe la contraseña/i.test(t)) pw.classList.add('ver'); else if (pw && /conectado/i.test(t)) pw.classList.remove('ver'); const e = document.getElementById('tg-status'); if (e) { e.textContent = t; try { e.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (x) {} } };
 function tgSubmit() {
     if (!_tgWaitFor) return tgStatus('Primero pulsa "Pedir código".');
     const w = _tgWaitFor; _tgWaitFor = null;
@@ -4347,7 +4362,7 @@ async function tgImportSession() {
 }
 async function tgLoginQR() { tgStatus('Conectando con Telegram… espera unos segundos.'); _tgQR = true; try { await tgLogin(); } finally { _tgQR = false; } }
 async function tgLogin() {
-    try { await tgSaveCreds(); await tgGetClient(true); tgStatus('Telegram conectado.'); await tgShowSession(); alert('Telegram conectado.'); loadStore(); }
+    try { await tgSaveCreds(); await tgGetClient(true); tgStatus('Telegram conectado.'); if (document.getElementById('cfg-all').checked) await tgShowSession(); alert('Telegram conectado.'); loadStore(); }
     catch (e) { _tgc = null; const m = (e && e.message) || String(e); if (!/API_ID_INVALID/.test(m)) alert('Telegram: ' + m); }
 }
 
