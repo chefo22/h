@@ -2761,6 +2761,8 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             document.getElementById('player-ui-container').style.display = 'none';
             document.getElementById('quick-settings-row').style.display = 'none';
             
+            const mt = document.getElementById('mini-player-thumb'), ca = document.getElementById('cover-art');
+            if (mt && ca && ca.src) mt.src = ca.src;   // la carátula del mini reproductor siempre es la del reproductor
             document.getElementById('mini-player').classList.add('visible');
             document.body.classList.add('has-mini-player');
             // Reagrupar biblioteca ("En escucha") y reordenar la tienda según lo escuchado
@@ -4072,7 +4074,10 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         });
         navigator.serviceWorker.startMessages();
     }
-    function playStream(it) {
+    async function playStream(it) {
+        if (!it.cover) {   // la portada de la tienda se carga a ratos: se espera un momento a que esté
+            try { const u = await Promise.race([getStoreCover(it), new Promise(r => setTimeout(r, 4000))]); if (u && u !== 'none') it.cover = u; } catch (e) {}
+        }
         const id = ik(it); streamItems.set(id, it);
         const file = new File([], it.f.name);
         file._stream = { url: './_stream/' + encodeURIComponent(id), title: it.title, author: it.author, cover: it.cover, it };

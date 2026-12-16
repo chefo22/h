@@ -1,6 +1,6 @@
 // Service worker de Audiobook Pro: permite abrir y usar la app sin conexión.
 // Colócalo en la MISMA carpeta que index.html (y sírvelo por HTTPS).
-const CACHE = 'audiobook-v4';
+const CACHE = 'audiobook-v5';
 const PAGE = ['./', './index.html'];
 // Librerías y fuentes externas que la app necesita para arrancar
 const EXTERNAL = [
