@@ -908,6 +908,11 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 #st-body .book-card *{transition:none}
 #st-body .book-card .st-img,.remote-card .st-img{position:absolute;inset:0;border-radius:inherit;background-size:cover;background-position:center;opacity:0;transition:opacity .4s ease}
 #st-body .book-card .st-img.on,.remote-card .st-img.on{opacity:1}
+/* libros solo en la nube (empezados, sin descargar): carátula algo apagada + nubecita */
+.remote-card .book-thumb::after{content:'';position:absolute;inset:0;border-radius:inherit;background:rgba(0,0,0,.3);pointer-events:none}
+.remote-card .book-thumb .status-dot,.remote-card .book-thumb .reset-btn-mini{z-index:3}
+.remote-card .cloud-tag{position:absolute;left:6px;bottom:6px;z-index:3;display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.55);color:rgba(255,255,255,.85);pointer-events:none}
+.remote-card .cloud-tag .material-icons{font-size:14px}
 #st-body .book-thumb{background:linear-gradient(160deg,hsl(var(--sk,220) 24% 17%),hsl(calc(var(--sk,220) + 35) 24% 10%))}
 #st-body .book-thumb.st-skel::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.08) 50%,transparent 70%);background-size:220% 100%;animation:stShim 1.5s linear infinite}
 @keyframes stShim{from{background-position:120% 0}to{background-position:-120% 0}}
@@ -4847,7 +4852,7 @@ function remoteCard(v) {
         if (it.cover) paintColor(it, card);
         else getStoreCover(it).then(u => { if (!u) return; it.cover = u; if (!card.isConnected) return; const ph = th.querySelector('.st-ph'); if (ph) ph.remove(); paintCardImg(th, it, true); paintColor(it, card); });
     }
-    th.insertAdjacentHTML('beforeend', '<div class="status-dot s-doing"></div>');
+    th.insertAdjacentHTML('beforeend', '<div class="status-dot s-doing"></div><div class="cloud-tag" title="En la nube"><i class="material-icons">cloud_queue</i></div>');
     setCardProgress(card, v.t, v.d || null);
     th.appendChild(resetButton(v.n, it ? ik(it) : null));
     // mantener pulsado muestra los botones, igual que en los descargados
