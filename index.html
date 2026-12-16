@@ -2039,6 +2039,22 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
                         const icon = thumb.querySelector('.material-icons');
                         if (icon) icon.style.display = 'none';
                     }
+                    // Respaldo: carátula ausente o rota (p. ej. un enlace temporal que ya no existe) -> la de la tienda, que está en caché
+                    const fixCover = async (retry) => {
+                        if (mCover && await new Promise(r => { const i = new Image(); i.onload = () => r(true); i.onerror = () => r(false); i.src = mCover; })) return;
+                        let u = null;
+                        try {
+                            const orig = bookData.origName || bookName;
+                            const si = (typeof storeItems !== 'undefined' ? storeItems : []).find(x => x.f.name === orig || x.f.name === bookName);
+                            if (si) u = si.cover || await getStoreCover(si);
+                        } catch (e) {}
+                        if (!u || u === 'none') { if (!retry) setTimeout(() => fixCover(true), 4000); return; }
+                        u = await toDataCover(u);
+                        thumb.style.backgroundImage = `url(${u})`;
+                        const ic = thumb.querySelector('.material-icons'); if (ic) ic.style.display = 'none';
+                        if (bookData.data) updateBookMeta(bookData.data, { cover: u, ok: true, color: null });
+                    };
+                    fixCover();
                 });                // Añadir tarjeta de carga al final de la lista
 
                 if (books.length === 0) {
@@ -4074,13 +4090,18 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         });
         navigator.serviceWorker.startMessages();
     }
+    // Convierte un enlace temporal (blob:, http…) en datos propios, para que la carátula no se pierda al recargar
+    async function toDataCover(u) {
+        if (!u || u.startsWith('data:')) return u;
+        try { return await blobToDataURL(await (await fetch(u)).blob()); } catch (e) { return u; }
+    }
     async function playStream(it) {
         if (!it.cover) {   // la portada de la tienda se carga a ratos: se espera un momento a que esté
             try { const u = await Promise.race([getStoreCover(it), new Promise(r => setTimeout(r, 4000))]); if (u && u !== 'none') it.cover = u; } catch (e) {}
         }
         const id = ik(it); streamItems.set(id, it);
         const file = new File([], it.f.name);
-        file._stream = { url: './_stream/' + encodeURIComponent(id), title: it.title, author: it.author, cover: it.cover, it };
+        file._stream = { url: './_stream/' + encodeURIComponent(id), title: it.title, author: it.author, cover: await toDataCover(it.cover), it };
         if (!it.cover && !it.hd) loadHdCover(it);   // sin carátula aún: se pide ya
         document.getElementById('st-sheet').style.display = 'none';
         processAudioFile(file);
