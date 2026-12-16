@@ -2060,6 +2060,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
                 if (books.length === 0) {
                     const emptyHint = document.createElement('div');
                     emptyHint.style.cssText = "grid-column: 1 / -1; margin-bottom: 10px; opacity: 0.2; font-size: 0.6rem; font-weight: 900; letter-spacing: 3px;";
+                    emptyHint.className = "empty-hint";
                     emptyHint.textContent = "BIBLIOTECA VACÍA";
                     list.appendChild(emptyHint);
                 }
@@ -4061,7 +4062,55 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             await partSave(key, meta.n, blob, { size: meta.size, bytes: meta.bytes + blob.size, n: meta.n + 1 });
         }).catch(e => console.warn('stream save', e));
     }
+    // ── Búfer por delante: mientras se escucha en streaming se van bajando ~1 hora de audio, para que un corte de conexión no pare la reproducción ──
+    const SB_CHUNK = 1048576, SB_AHEAD_SEC = 3600, SB_MAX_BYTES = 160 * 1048576;
+    let sbCache = new Map(), sbToken = 0, sbId = null;
+    function sbGet(start, end) {   // devuelve los bytes pedidos si todos están ya en el búfer
+        if (!sbCache.size || end <= start) return null;
+        const parts = [];
+        for (let c = Math.floor(start / SB_CHUNK); c * SB_CHUNK < end; c++) {
+            const ch = sbCache.get(c); if (!ch) return null;
+            const o = c * SB_CHUNK;
+            parts.push(ch.subarray(Math.max(start, o) - o, Math.min(end, o + ch.length) - o));
+        }
+        const out = new Uint8Array(end - start); let p = 0;
+        for (const x of parts) { out.set(x, p); p += x.length; }
+        return p === end - start ? out.buffer : null;
+    }
+    function sbPut(start, buf) {   // start siempre alineado a SB_CHUNK
+        const u = new Uint8Array(buf);
+        for (let o = 0; o < u.length; o += SB_CHUNK) sbCache.set((start + o) / SB_CHUNK, u.slice(o, o + SB_CHUNK));
+    }
+    function sbStop() { sbToken++; sbCache = new Map(); sbId = null; }
+    async function sbRun(it) {
+        sbStop(); const my = sbToken, size = it.f.size; sbId = ik(it);
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
+        const alive = () => my === sbToken && typeof currentBookFile !== 'undefined' && currentBookFile && currentBookFile._stream && currentBookFile._stream.it === it;
+        await sleep(3000);   // que primero arranque la reproducción
+        while (alive()) {
+            try {
+                const dur = (isFinite(audio.duration) && audio.duration > 0) ? audio.duration : (it.duration || 0);
+                const bps = dur ? size / dur : 0;
+                const aheadBytes = Math.min(SB_MAX_BYTES, bps ? Math.max(8 * SB_CHUNK, bps * SB_AHEAD_SEC) : 60 * SB_CHUNK);
+                const pos = dur ? Math.floor(audio.currentTime / dur * size) : 0;
+                const from = Math.max(0, Math.floor((pos - 2 * SB_CHUNK) / SB_CHUNK));
+                const to = Math.min(Math.ceil(size / SB_CHUNK), Math.ceil((pos + aheadBytes) / SB_CHUNK));
+                for (const k of [...sbCache.keys()]) if (k < from - 4 || k > to + 8) sbCache.delete(k);   // lo ya escuchado o lejano se descarta
+                let c = from; while (c < to && sbCache.has(c)) c++;
+                if (c >= to) { await sleep(5000); continue; }   // búfer lleno
+                if (typeof navigator !== 'undefined' && navigator.onLine === false) { await sleep(5000); continue; }
+                const n = Math.min(4, to - c), s0 = c * SB_CHUNK, e0 = Math.min(size, (c + n) * SB_CHUNK);
+                const buf = await streamFetch(it, s0, e0);
+                if (!alive()) return;
+                sbPut(s0, buf);
+            } catch (e) { await sleep(5000); }   // sin conexión: se reintenta
+        }
+    }
     async function streamRead(it, start, end) {
+        if (sbId === ik(it)) { const hit = sbGet(start, end); if (hit) return hit; }
+        return streamFetch(it, start, end);
+    }
+    async function streamFetch(it, start, end) {
         const rec = await localBookRecord(it.f.name);   // si ya terminó de descargarse, se lee de la biblioteca
         if (rec && rec.data && rec.data.size === it.f.size) return rec.data.slice(start, end).arrayBuffer();
         // primero lo que la descarga ya guardó en el dispositivo
@@ -4104,7 +4153,8 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         file._stream = { url: './_stream/' + encodeURIComponent(id), title: it.title, author: it.author, cover: await toDataCover(it.cover), it };
         if (!it.cover && !it.hd) loadHdCover(it);   // sin carátula aún: se pide ya
         document.getElementById('st-sheet').style.display = 'none';
-        processAudioFile(file);
+        await processAudioFile(file);
+        sbRun(it);
     }
 
     // El botón de descargar es solo un icono: el texto de estado va en la línea de debajo
@@ -4769,6 +4819,7 @@ function renderRemote() {
         Object.values(_sy.map).forEach(v => { const l = all.get(v.n); if (!l || v.s > l.s) all.set(v.n, v); else if (!l.d) l.d = v.d; });
         const items = [...all.values()].filter(v => !here.has(v.n) && v.t >= 2 && !isFinished(v.t, v.d)).sort((a, b) => b.s - a.s);
         if (!items.length) return;
+        list.querySelectorAll('.empty-hint').forEach(e => e.remove());   // hay libros en escucha (en streaming): la biblioteca no está "vacía"
         if (!storeItems.length && storeList.length && !remoteStoreAsked) { remoteStoreAsked = true; loadStore(); }   // para tener carátula, título y autor
         const titles = [...list.querySelectorAll('.lib-group-title')];
         const rest = titles.find(e => e.textContent === 'Por empezar') || null;
@@ -4808,7 +4859,13 @@ function remoteCard(v) {
     th.addEventListener('contextmenu', e => e.preventDefault());
     th.onclick = () => {
         if (reorderMode) { reorderMode = false; list.classList.remove('reorder-mode'); return; }
-        if (it) openDetail(it); else alert('Este libro no está descargado aquí y no aparece en la tienda cargada.');
+        if (!it) { alert('Este libro no está descargado aquí y no aparece en la tienda cargada.'); return; }
+        // un libro ya empezado se abre directo en el reproductor (en streaming, desde donde lo dejaste), sin pasar por la ficha
+        const sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+        if (it.f.msgId && sw) {
+            if (currentBookFile && currentBookFile._stream && currentBookFile._stream.it === it) return;   // ya está cargado
+            playStream(it);
+        } else openDetail(it);   // sin streaming posible: la ficha, para poder descargarlo
     };
     return card;
 }
