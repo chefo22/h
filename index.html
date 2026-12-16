@@ -3112,11 +3112,13 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             const m = parseStoreName(f.name), c0 = catalog[f.name + '|' + (f.size || 0)] || (nameCount[f.name] === 1 ? catalog[f.name] : null) || {};
             // las portadas de un catálogo solo se aceptan si es de la versión nueva (hecho únicamente con portadas incrustadas)
             const c = (catalog.__v === 2 && catalog[f.name + '|' + (f.size || 0)]) ? c0 : { ...c0, cv: null };
-            let t0 = c.t || m.title, ser = m.ser, idx = m.idx, sub = m.sub; const saga = m.saga; let note = m.note;
+            // si el nombre del archivo no trae autor, se usan el título y el autor que muestra Telegram
+            const noAuthor = m.author === 'Sin autor';
+            let t0 = c.t || (noAuthor && f.tagTitle) || m.title, ser = m.ser, idx = m.idx, sub = m.sub; const saga = m.saga; let note = m.note;
             const pn = parseNum(t0); if (pn) { t0 = pn.rest; if (ser == null) { ser = pn.ser; idx = pn.idx; sub = pn.sub; } }
             if (saga && t0.toLowerCase().startsWith(saga.toLowerCase() + ' - ')) t0 = t0.slice(saga.length + 3).trim();
             { const u = unNote(t0); t0 = u.t; if (!note && u.note) note = u.note; }
-            return { f, sid: s.id, covers: imgs, t0, ser, idx, sub, saga, note, a0: c.a || m.author, title: '', author: '', cover: c.cv || null, chapters: c.ch || null, ts: f.timestamp || 0, tried: !!ctx.cat, _done: !!ctx.cat };
+            return { f, sid: s.id, covers: imgs, t0, ser, idx, sub, saga, note, a0: c.a || (noAuthor && f.tagAuthor) || m.author, title: '', author: '', cover: c.cv || null, chapters: c.ch || null, ts: f.timestamp || 0, tried: !!ctx.cat, _done: !!ctx.cat };
         });
         return { items, hasCatalog: !!ctx.cat };
     }
@@ -3470,7 +3472,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         aut.forEach(g => g.kind = 'author');
         // 4) misma editorial (código entre paréntesis al final del nombre: PLT, PNG, ADB, RBM…)
         const pub = [];
-        bucket(items, i => i.note ? String(i.note).trim().toUpperCase() : null).filter(l => l.length >= 2)
+        bucket(items, i => i.note && !/^\d+$/.test(String(i.note).trim()) ? String(i.note).trim().toUpperCase() : null).filter(l => l.length >= 2)
             .sort((x, y) => cmpEs(publisherName(x[0].note), publisherName(y[0].note)))
             .forEach(l => pub.push({ name: publisherName(l[0].note), list: l, color: PUB_COLORS[String(l[0].note).trim().toUpperCase()] || null }));   // sin deduplicar contra sagas/autores: es otra dimensión
         pub.forEach(g => g.kind = 'publisher');
@@ -4424,7 +4426,9 @@ async function tgListFiles(ref) {
         const f = m.file; if (!f || !m.media) continue;
         const name = f.name || '';
         if (!AUDIO_EXT.test(name)) continue;
-        out.push(tgNode(c, m, name, Number(f.size), m.date || 0));
+        const node = tgNode(c, m, name, Number(f.size), m.date || 0);
+        node.tagTitle = String(f.title || '').trim(); node.tagAuthor = String(f.performer || '').trim();   // lo que muestra Telegram
+        out.push(node);
     }
     return out;
 }
