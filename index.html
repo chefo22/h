@@ -4198,7 +4198,8 @@ let _tgc = null;
 
 async function tgGetClient(interactive) {
     if (_tgc) return _tgc;
-    const mod = await import(TG_LIB), L = mod.TelegramClient ? mod : mod.default;
+    let mod; try { mod = await import(TG_LIB); } catch (e) { mod = await import('./telegram.js'); }   // vale en ./vendor/ o junto al index.html
+    const L = mod.TelegramClient ? mod : mod.default;
     let cr = null; try { cr = ((await dbGet('settings', 'tgCreds')) || {}).value; } catch (e) {}
     if (!cr) throw new Error('Rellena api_id y api_hash en el panel y pulsa "Guardar claves".');
     let ses = ''; try { ses = ((await dbGet('settings', 'tgSession')) || {}).value || ''; } catch (e) {}
