@@ -3382,11 +3382,49 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             while ((it = queue.shift())) {
                 if (it.cover) continue;
                 const u = await getStoreCover(it); if (!u) continue;
+                if (it.hd) continue;
                 it.cover = u; it.tried = true; it._done = true;
                 (it._cards || []).forEach(c => { if (c.isConnected) { paintColor(it, c); paintCardImg(c.firstChild, it); } });
             }
         };
         try { await Promise.all([worker(), worker(), worker(), worker()]); } finally { thumbsRunning = false; }
+    }
+
+    // ── Carátula buena (la incrustada en el archivo), después de las miniaturas ──
+    function useHdCover(it, u) {
+        it.cover = u; it.hd = true; it.tried = true; it._done = true;
+        (it._cards || []).forEach(c => { if (c.isConnected) { paintColor(it, c); paintCardImg(c.firstChild, it); } });   // portada nueva: el color se recalcula
+        const sh = document.getElementById('st-sheet');
+        if (sh && sh._it === it) { sh.querySelector('.st-cover').style.backgroundImage = coverUrl(it); paintColor(it, sh, true); }
+    }
+    function loadHdCover(it) {
+        if (it.hd || !it.f.thumb) return Promise.resolve();
+        return it._hdP || (it._hdP = (async () => {
+            const key = 'storeCoverHD1:' + ik(it);
+            try {
+                let u = ((await dbGet('settings', key)) || {}).value;
+                if (!u) {
+                    u = (await analyzeOnce(it, true)).cover;
+                    u = u ? await shrinkStoreCover(u) : 'none';
+                    dbPut('settings', { key, value: u }).catch(() => {});
+                }
+                if (u === 'none') it.hd = true; else useHdCover(it, u);
+            } catch (e) { it._hdFail = true; console.warn('Carátula buena:', e); }   // se reintenta al abrir la ficha
+            finally { it._hdP = null; }
+        })());
+    }
+    let hdRunning = false;
+    async function loadAllHd() {
+        if (hdRunning) return; hdRunning = true;
+        try {
+            for (;;) {
+                const it = storeItems.find(i => i.f.thumb && !i.hd && !i._hdFail);
+                if (!it) break;
+                // espera mientras haya miniaturas, portadas en pantalla o libros descargándose
+                if (thumbsRunning || coverActive || storeDl.size) { await new Promise(r => setTimeout(r, 2000)); continue; }
+                await loadHdCover(it);
+            }
+        } finally { hdRunning = false; }
     }
 
     async function lazyCover(d) {
@@ -3403,7 +3441,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         if (!r) return;
         const [u, ch] = r;
         it.chapters = ch;
-        if (u) it.cover = u;
+        if (u && !it.hd) it.cover = u;
         it._done = true;
         (it._cards || []).forEach(c => {
             if (!c.isConnected) return;
@@ -3521,7 +3559,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 
     let storeRenderTok = 0;
     async function renderStore() {
-        setTimeout(loadAllThumbs, 300);
+        setTimeout(() => { loadAllThumbs(); loadAllHd(); }, 300);
         setTimeout(() => { if (typeof renderRemote === 'function') renderRemote(); }, 350);
         const tok = ++storeRenderTok;
         const body = document.getElementById('st-body');
@@ -3973,6 +4011,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         b.disabled = has; b.textContent = has ? 'EN TU BIBLIOTECA ✓' : 'DESCARGAR';
         storeSheetIt = it;
         sh._it = it; paintColor(it, sh, true); paintFinBtn(it);
+        it._hdFail = false; loadHdCover(it);   // al mirar la ficha, su carátula buena se baja ya
         const infoEl = sh.querySelector('.st-di');
         const resetBtn = () => { b.style.background = ''; b.style.color = ''; };
         const setBtn = (t, pct, retry) => {
