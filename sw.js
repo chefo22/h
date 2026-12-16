@@ -1,6 +1,6 @@
 // Service worker de Audiobook Pro: permite abrir y usar la app sin conexión.
 // Colócalo en la MISMA carpeta que index.html (y sírvelo por HTTPS).
-const CACHE = 'audiobook-v3';
+const CACHE = 'audiobook-v4';
 const PAGE = ['./', './index.html'];
 // Librerías y fuentes externas que la app necesita para arrancar
 const EXTERNAL = [
@@ -25,10 +25,30 @@ self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())
 ));
 
+async function stream(e, url) {
+  const client = (e.clientId && await self.clients.get(e.clientId)) || (await self.clients.matchAll({ type: 'window' }))[0];
+  if (!client) return new Response('', { status: 503 });
+  const m = /bytes=(\d+)-(\d*)/.exec(e.request.headers.get('range') || '');
+  const start = m ? +m[1] : 0, end = m && m[2] ? +m[2] + 1 : null;
+  const r = await new Promise(res => {
+    const ch = new MessageChannel(), t = setTimeout(() => res(null), 30000);
+    ch.port1.onmessage = x => { clearTimeout(t); res(x.data); };
+    client.postMessage({ type: 'stream', id: decodeURIComponent(url.pathname.split('/_stream/')[1]), start, end }, [ch.port2]);
+  });
+  if (!r || !r.buf) return new Response('', { status: 503 });
+  return new Response(r.buf, { status: 206, headers: {
+    'Content-Type': r.type, 'Accept-Ranges': 'bytes', 'Content-Length': String(r.buf.byteLength),
+    'Content-Range': 'bytes ' + start + '-' + (start + r.buf.byteLength - 1) + '/' + r.size
+  } });
+}
+
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+
+  // Escuchar mientras se descarga: los trozos de audio los entrega la propia página
+  if (url.origin === self.location.origin && url.pathname.includes('/_stream/')) { e.respondWith(stream(e, url)); return; }
 
   // La página: con conexión se pide a la red (siempre la última versión); sin ella, la guardada
   if (req.mode === 'navigate') {

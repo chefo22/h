@@ -949,6 +949,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             <div class="st-ha st-da"></div>
             <div class="st-ha st-di" style="margin-bottom:8px"></div>
             <button class="st-btn" id="st-dl" style="width:100%;padding:14px">DESCARGAR</button>
+            <button class="st-btn" id="st-play" style="width:100%;padding:14px;margin-top:8px;display:none">ESCUCHAR YA</button>
             <button class="st-btn" id="st-fin" style="width:100%;padding:12px;background:transparent;color:#888;font-size:.7rem;letter-spacing:1.5px;border-radius:18px;margin-top:2px"></button>
         </div>
     </div>
@@ -2194,13 +2195,20 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             const miniThumb = document.getElementById('mini-player-thumb');
             if(miniThumb) miniThumb.src = '';
 
-            getBookMeta(file).then(meta => {
+            if (file._stream) {   // aún descargándose: título, autor y portada de la tienda
+                const s = file._stream;
+                titleEl.textContent = s.title.toUpperCase(); document.getElementById('author').textContent = s.author;
+                if (miniTitle) miniTitle.textContent = s.title; if (miniAuthor) miniAuthor.textContent = s.author;
+                const art = s.cover || generateRandomWaves();
+                document.getElementById('cover-art').src = art; if (miniThumb) miniThumb.src = art;
+                document.getElementById('cover-container').style.display = 'block';
+            } else getBookMeta(file).then(meta => {
                 if (currentFileName !== file.name) return;
                 applyPlayerMeta(meta, file);
             }).catch(() => applyPlayerMeta({ ok: false }, file));            if (window.currentAudioURL) {
                 URL.revokeObjectURL(window.currentAudioURL);
             }
-            window.currentAudioURL = URL.createObjectURL(file);
+            window.currentAudioURL = file._stream ? file._stream.url : URL.createObjectURL(file);
             audio.src = window.currentAudioURL;
             audio.load();            // Preparar UI de capítulos
             const chapWrapper = document.getElementById('chapters-wrapper-ui');
@@ -2211,7 +2219,8 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
                 chapBox.innerHTML = '<div style="padding:15px; color:#888; text-align:center; font-size:0.85rem;"><i class="material-icons" style="font-size:18px; vertical-align:middle; margin-right:5px; animation: pulse 1.5s infinite;">hourglass_empty</i>Leyendo binarios...</div>';
             }            // Carga de capítulos en segundo plano, después de que la UI esté fluida
             const scheduleChaptersLoad = () => {
-                if (typeof analyzeChaptersBinary === 'function') {
+                if (file._stream) document.getElementById("chapters-status-title").innerText = "Capítulos al terminar la descarga";
+                else if (typeof analyzeChaptersBinary === "function") {
                     if (window.requestIdleCallback) {
                         requestIdleCallback(() => analyzeChaptersBinary(file), { timeout: 2000 });
                     } else {
@@ -3990,6 +3999,43 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         try { return await fn(); } finally { coverActive--; const n = coverWait.shift(); if (n) n(); }
     }
 
+    // ── Escuchar mientras se descarga (Telegram): sw.js pide los trozos y esta página se los da ──
+    const streamItems = new Map(), STREAM_MAX = 1024 * 1024;
+    async function streamRead(it, start, end) {
+        // primero lo que la descarga ya guardó en el dispositivo
+        const key = ik(it), meta = ((await dbGet('settings', PARTMETA + key)) || {}).value;
+        if (meta && start < meta.bytes) {
+            for (let n = 0, pos = 0; n < meta.n; n++) {
+                const blob = ((await dbGet('settings', partKey(key, n))) || {}).value; if (!blob) break;
+                if (start < pos + blob.size) return blob.slice(start - pos, end - pos).arrayBuffer();
+                pos += blob.size;
+            }
+        }
+        return new Promise((res, rej) => {   // lo demás se pide a Telegram
+            const got = [];
+            it.f.download({ start, end }).on('data', c => got.push(c)).on('error', rej).on('end', () => new Blob(got).arrayBuffer().then(res, rej));
+        });
+    }
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.addEventListener('message', async ev => {
+            const d = ev.data, port = ev.ports[0]; if (!d || d.type !== 'stream' || !port) return;
+            try {
+                const it = streamItems.get(d.id), size = it.f.size;
+                const end = Math.min(d.end || size, d.start + STREAM_MAX, size);
+                const buf = await streamRead(it, d.start, end);
+                port.postMessage({ buf, size, type: MIME[it.f.name.split('.').pop().toLowerCase()] || 'audio/mp4' }, [buf]);
+            } catch (e) { console.warn('stream', e); port.postMessage(null); }
+        });
+        navigator.serviceWorker.startMessages();
+    }
+    function playStream(it) {
+        const id = ik(it); streamItems.set(id, it);
+        const file = new File([], it.f.name);
+        file._stream = { url: './_stream/' + encodeURIComponent(id), title: it.title, author: it.author, cover: it.cover };
+        document.getElementById('st-sheet').style.display = 'none';
+        processAudioFile(file);
+    }
+
     function openDetail(it) {
         const sh = document.getElementById('st-sheet'); sh.style.display = 'flex';
         sh.querySelector('.st-cover').style.backgroundImage = coverUrl(it);
@@ -4033,6 +4079,9 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         resetBtn();
         if (it._dl && !has) { b.disabled = true; b.textContent = it._dl.t; if (it._dl.pct != null) { b.style.background = 'linear-gradient(90deg,var(--color-principal) ' + it._dl.pct + '%,#2a2a2a ' + it._dl.pct + '%)'; b.style.color = '#fff'; } }
         b.onclick = () => { b.disabled = true; storeGet(it, setBtn, setInfo); };
+        const pl = document.getElementById('st-play');
+        pl.style.display = it.f.msgId && !has && navigator.serviceWorker && navigator.serviceWorker.controller ? '' : 'none';
+        pl.onclick = () => { if (!it._dl) { b.disabled = true; storeGet(it, setBtn, setInfo); } playStream(it); };
     }
 
     // Tarjeta provisional en la biblioteca mientras se descarga: portada en gris que se va coloreando de izquierda a derecha
