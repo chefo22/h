@@ -878,8 +878,11 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 .st-sheetbox{width:100%;max-width:480px;margin:0 auto;background:#161616;border-radius:24px 24px 0 0;padding:20px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
 .st-sheetbox .st-cover{width:60%;max-width:240px}
 /* Botón de la ficha: mismo estilo que "Guardar Cambios" (esquinas grandes, sombra suave del color principal) */
-#st-dl{width:100%;padding:16px!important;border-radius:18px;font-size:.9rem;font-weight:700;letter-spacing:2px;box-shadow:0 10px 20px rgba(var(--color-principal-rgb),.2);transition:transform .15s ease,box-shadow .2s ease}
-#st-dl:active:not(:disabled){transform:scale(.98)}
+.st-actions{display:flex;justify-content:center;align-items:center;gap:14px;margin:4px 0}
+.st-ib{width:46px;height:46px;padding:0!important;border-radius:50%;display:flex;align-items:center;justify-content:center;transition:transform .15s ease,box-shadow .2s ease}
+.st-ib .material-icons{font-size:24px}
+#st-dl{box-shadow:0 6px 14px rgba(var(--color-principal-rgb),.25)}
+.st-ib:active:not(:disabled){transform:scale(.93)}
 #st-dl:disabled{box-shadow:none}
 
 /* Biblioteca: padding para que el botón X no se corte, grupos y barra de progreso */
@@ -948,8 +951,11 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             <div class="st-ht st-dt" style="margin-top:10px"></div>
             <div class="st-ha st-da"></div>
             <div class="st-ha st-di" style="margin-bottom:8px"></div>
-            <button class="st-btn" id="st-dl" style="width:100%;padding:14px">DESCARGAR</button>
-            <button class="st-btn" id="st-play" style="width:100%;padding:14px;margin-top:8px;display:none">ESCUCHAR</button>
+            <div class="st-actions">
+                <button class="st-btn st-ib" id="st-dl" title="Descargar" aria-label="Descargar"><i class="material-icons">download</i></button>
+                <button class="st-btn st-ib st-sec" id="st-play" title="Escuchar" aria-label="Escuchar" style="display:none"><i class="material-icons">headphones</i></button>
+            </div>
+            <div class="st-ha" id="st-dlmsg" style="min-height:1em;font-size:.72rem"></div>
             <button class="st-btn" id="st-cancel" style="width:100%;padding:14px;margin-top:8px;display:none">CANCELAR DESCARGA</button>
             <button class="st-btn" id="st-fin" style="width:100%;padding:12px;background:transparent;color:#888;font-size:.7rem;letter-spacing:1.5px;border-radius:18px;margin-top:2px"></button>
         </div>
@@ -2152,6 +2158,29 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         }
     }
 
+    // Carátula (y color, y pantalla de bloqueo) para un libro que se escucha mientras se descarga
+    function paintStreamCover(file) {
+        const s = file._stream; if (!s) return;
+        const img = document.getElementById('cover-art'), miniThumb = document.getElementById('mini-player-thumb');
+        const art = s.cover || generateRandomWaves();
+        // quita el desenfoque/oscurecido de la transición (en archivos locales lo hace applyPlayerMeta)
+        const reveal = () => { img.style.filter = 'blur(0px)'; img.style.transform = 'scale(1) translateY(0)'; };
+        img.onload = () => {
+            reveal();
+            if (!s.cover) return;
+            try { setThemeColor(bookColorCache[file.name] || (bookColorCache[file.name] = dominantColorHex(img)), false); } catch (e) {}
+        };
+        img.src = art; reveal();
+        if (miniThumb) miniThumb.src = art;
+        document.getElementById('cover-container').style.display = 'block';
+        if ('mediaSession' in navigator) {
+            navigator.mediaSession.metadata = new MediaMetadata({
+                title: s.title, artist: s.author, album: 'Audiolibro',
+                artwork: s.cover ? [{ src: s.cover, sizes: '512x512' }] : []
+            });
+        }
+    }
+
     function processAudioFile(file) {
         const ui = document.getElementById('player-ui-container');
         const coverArt = document.getElementById('cover-art');
@@ -2200,9 +2229,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
                 const s = file._stream;
                 titleEl.textContent = s.title.toUpperCase(); document.getElementById('author').textContent = s.author;
                 if (miniTitle) miniTitle.textContent = s.title; if (miniAuthor) miniAuthor.textContent = s.author;
-                const art = s.cover || generateRandomWaves();
-                document.getElementById('cover-art').src = art; if (miniThumb) miniThumb.src = art;
-                document.getElementById('cover-container').style.display = 'block';
+                paintStreamCover(file);
             } else getBookMeta(file).then(meta => {
                 if (currentFileName !== file.name) return;
                 applyPlayerMeta(meta, file);
@@ -3404,6 +3431,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
     function useHdCover(it, u) {
         it.cover = u; it.hd = true; it.tried = true; it._done = true;
         (it._cards || []).forEach(c => { if (c.isConnected) { paintColor(it, c); paintCardImg(c.firstChild, it); } });   // portada nueva: el color se recalcula
+        if (currentBookFile && currentBookFile._stream && currentBookFile._stream.it === it) { currentBookFile._stream.cover = u; paintStreamCover(currentBookFile); }
         const sh = document.getElementById('st-sheet');
         if (sh && sh._it === it) { sh.querySelector('.st-cover').style.backgroundImage = coverUrl(it); paintColor(it, sh, true); }
     }
@@ -4047,9 +4075,18 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
     function playStream(it) {
         const id = ik(it); streamItems.set(id, it);
         const file = new File([], it.f.name);
-        file._stream = { url: './_stream/' + encodeURIComponent(id), title: it.title, author: it.author, cover: it.cover };
+        file._stream = { url: './_stream/' + encodeURIComponent(id), title: it.title, author: it.author, cover: it.cover, it };
+        if (!it.cover && !it.hd) loadHdCover(it);   // sin carátula aún: se pide ya
         document.getElementById('st-sheet').style.display = 'none';
         processAudioFile(file);
+    }
+
+    // El botón de descargar es solo un icono: el texto de estado va en la línea de debajo
+    function setDlBtn(b, t) {
+        const done = t.startsWith('EN TU BIBLIOTECA'), idle = t === 'DESCARGAR';
+        b.innerHTML = '<i class="material-icons">' + (done ? 'check' : idle ? 'download' : 'downloading') + '</i>';
+        b.title = b.ariaLabel = done ? 'En tu biblioteca' : idle ? 'Descargar' : t;
+        const m = document.getElementById('st-dlmsg'); if (m) m.textContent = (done || idle) ? (done ? 'En tu biblioteca' : '') : t;
     }
 
     function openDetail(it) {
@@ -4070,7 +4107,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         paintInfo();
         if (!it.duration) getStoreDuration(it).then(d => { if (d && storeSheetIt === it && !it._dl) paintInfo(); });
         const b = document.getElementById('st-dl'), has = storeOwnedSet.includes(ik(it));
-        b.disabled = has; b.textContent = has ? 'EN TU BIBLIOTECA ✓' : 'DESCARGAR';
+        b.disabled = has; setDlBtn(b, has ? 'EN TU BIBLIOTECA ✓' : 'DESCARGAR');
         storeSheetIt = it;
         sh._it = it; paintColor(it, sh, true); paintFinBtn(it);
         it._hdFail = false; loadHdCover(it);   // al mirar la ficha, su carátula buena se baja ya
@@ -4080,7 +4117,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             it._dl = retry || t.startsWith('EN TU BIBLIOTECA') ? null : { t, pct };
             if (storeSheetIt !== it) return;
             document.getElementById('st-cancel').style.display = it._dl ? '' : 'none';
-            b.textContent = t;
+            setDlBtn(b, t);
             if (pct == null) resetBtn(); else { b.style.background = 'linear-gradient(90deg,var(--color-principal) ' + pct + '%,#2a2a2a ' + pct + '%)'; b.style.color = '#fff'; }
             b.disabled = !retry;
             if (t.startsWith('EN TU BIBLIOTECA')) { resetBtn(); b.disabled = true; }
@@ -4094,7 +4131,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             else if (infoMsg) { infoMsg = false; paintInfo(); }
         };
         resetBtn();
-        if (it._dl && !has) { b.disabled = true; b.textContent = it._dl.t; if (it._dl.pct != null) { b.style.background = 'linear-gradient(90deg,var(--color-principal) ' + it._dl.pct + '%,#2a2a2a ' + it._dl.pct + '%)'; b.style.color = '#fff'; } }
+        if (it._dl && !has) { b.disabled = true; setDlBtn(b, it._dl.t); if (it._dl.pct != null) { b.style.background = 'linear-gradient(90deg,var(--color-principal) ' + it._dl.pct + '%,#2a2a2a ' + it._dl.pct + '%)'; b.style.color = '#fff'; } }
         b.onclick = () => { b.disabled = true; storeGet(it, setBtn, setInfo); };
         const pl = document.getElementById('st-play');
         pl.style.display = it.f.msgId && !has && navigator.serviceWorker && navigator.serviceWorker.controller ? '' : 'none';
