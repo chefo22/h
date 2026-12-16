@@ -569,6 +569,19 @@
             transition: transform 0.2s;
         }
 
+        .reset-btn-mini {
+            position: absolute; bottom: -8px; left: -8px; width: 26px; height: 26px; padding: 0; line-height: 0;
+            color: white; border: 2px solid #111; border-radius: 50%; display: none; align-items: center; justify-content: center;
+            cursor: pointer; z-index: 10; box-shadow: 0 4px 10px rgba(0,0,0,0.5); transition: transform 0.2s;
+        }
+        .reorder-mode .reset-btn-mini { display: flex; }
+        /* el color de relleno se mantiene al tocar (gana a button:hover) */
+        .book-thumb .delete-btn-mini, .book-thumb .delete-btn-mini:hover { background: #ff4757; }
+        .book-thumb .download-btn-mini, .book-thumb .download-btn-mini:hover { background: #2ed573; }
+        .book-thumb .reset-btn-mini, .book-thumb .reset-btn-mini:hover { background: #ffa502; }
+        /* respuesta al pulsar */
+        .book-thumb button:active, .book-thumb button.pulsado { transform: scale(.75); filter: brightness(1.35); transition: transform .08s; }
+
         /* Estilos para los Switches */
         .switch {
             position: relative;
@@ -1892,8 +1905,8 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
                         <div class="book-thumb" style="position:relative">
                             <div class="status-dot s-${dotState}"></div>
                             <i class="material-icons" style="font-size: 2.5rem; opacity: 0.15;">headset</i>
-                            <button class="delete-btn-mini" onclick="event.stopPropagation(); deleteFromLibrary('${bookName.replace(/'/g, "\\'")}')"><i class="material-icons" style="font-size: 16px;">close</i></button>
-                            <button class="download-btn-mini" onclick="event.stopPropagation(); downloadFromLibrary('${bookName.replace(/'/g, "\\'")}')"><i class="material-icons" style="font-size: 16px;">download</i></button>
+                            <button class="delete-btn-mini" onclick="event.stopPropagation(); tapBtn(this, deleteFromLibrary, '${bookName.replace(/'/g, "\\'")}')"><i class="material-icons" style="font-size: 16px;">close</i></button>
+                            <button class="download-btn-mini" onclick="event.stopPropagation(); tapBtn(this, downloadFromLibrary, '${bookName.replace(/'/g, "\\'")}')"><i class="material-icons" style="font-size: 16px;">download</i></button>
                         </div>
                         <div class="book-label">${formattedLabel}</div>
                         ${inListening ? '<div class="book-progress"><div class="bp-track"><div class="bp-fill"></div></div><div class="bp-text"><span class="bp-pct"></span><span class="bp-left"></span></div></div>' : ''}
@@ -4560,17 +4573,32 @@ function remoteCard(v) {
     th.insertAdjacentHTML('beforeend', '<div class="status-dot s-doing"></div>');
     setCardProgress(card, v.t, v.d || null);
     th.appendChild(resetButton(v.n, it ? ik(it) : null));
-    th.onclick = () => it ? openDetail(it) : alert('Este libro no está descargado aquí y no aparece en la tienda cargada.');
+    // mantener pulsado muestra los botones, igual que en los descargados
+    const list = document.getElementById('library-list');
+    const start = () => { clearTimeout(pressTimer); pressTimer = setTimeout(() => { reorderMode = true; list.classList.add('reorder-mode'); if (navigator.vibrate) navigator.vibrate(60); }, 800); };
+    const end = () => clearTimeout(pressTimer);
+    ['touchstart', 'mousedown'].forEach(e => th.addEventListener(e, start, { passive: true }));
+    ['touchend', 'touchmove', 'touchcancel', 'mouseup'].forEach(e => th.addEventListener(e, end, { passive: true }));
+    th.addEventListener('contextmenu', e => e.preventDefault());
+    th.onclick = () => {
+        if (reorderMode) { reorderMode = false; list.classList.remove('reorder-mode'); return; }
+        if (it) openDetail(it); else alert('Este libro no está descargado aquí y no aparece en la tienda cargada.');
+    };
     return card;
+}
+// Deja ver la animación antes de ejecutar (la ventana de confirmación congela la pantalla)
+function tapBtn(btn, fn, ...args) {
+    btn.classList.add('pulsado'); if (navigator.vibrate) navigator.vibrate(15);
+    setTimeout(() => { btn.classList.remove('pulsado'); setTimeout(() => fn(...args), 60); }, 130);
 }
 // Botón para borrar el progreso (también de libros no descargados)
 function resetButton(name, key) {
     const b = document.createElement('button');
     b.title = 'Borrar progreso'; b.setAttribute('aria-label', 'Borrar progreso');
-    b.style.cssText = 'position:absolute;left:6px;bottom:6px;z-index:5;width:30px;height:30px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.7);color:#fff;display:flex;align-items:center;justify-content:center';
-    b.innerHTML = '<i class="material-icons" style="font-size:18px">restart_alt</i>';
+    b.className = 'reset-btn-mini';
+    b.innerHTML = '<i class="material-icons" style="font-size:16px">restart_alt</i>';
     ['touchstart', 'mousedown'].forEach(e => b.addEventListener(e, x => x.stopPropagation()));
-    b.onclick = e => { e.stopPropagation(); clearProgress(name, key); };
+    b.onclick = e => { e.stopPropagation(); tapBtn(b, () => clearProgress(name, key)); };
     return b;
 }
 async function clearProgress(name, key) {
