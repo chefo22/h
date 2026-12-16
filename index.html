@@ -3113,11 +3113,20 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             // las portadas de un catálogo solo se aceptan si es de la versión nueva (hecho únicamente con portadas incrustadas)
             const c = (catalog.__v === 2 && catalog[f.name + '|' + (f.size || 0)]) ? c0 : { ...c0, cv: null };
             // el título y el autor que muestra Telegram mandan; el nombre del archivo queda de respaldo
-            let t0 = c.t || f.tagTitle || m.title, ser = m.ser, idx = m.idx, sub = m.sub; const saga = m.saga; let note = m.note;
+            let t0 = c.t || f.tagTitle || m.title, ser = m.ser, idx = m.idx, sub = m.sub; let saga = m.saga; let note = m.note;
             // nombres que llegan sin puntos ni guiones ("Autor_1_7_Título_ADB"): se recuperan el número y la editorial
             { const raw = f.name.replace(/\.[^/.]+$/, '').replace(/_/g, ' ').replace(/\s*\(?\b\d\)?\s*$/, '').trim();
               if (ser == null) { const x = /(?:^|\s)(\d{1,2})[ .](\d{1,2})(?=\s)/.exec(raw); if (x) { ser = +x[1]; idx = +x[2]; } }
               if (!note || /^\d+$/.test(note)) { const code = raw.split(/[\s()\-]+/).filter(Boolean).pop(); if (code && PUBLISHERS[code.toUpperCase()]) note = code.toUpperCase(); } }
+            // "Autor - Saga X.Y Título (COD)": X = número del libro dentro de la saga
+            { const x = /^(.*?)\s(\d{1,2})[ .](\d{1,2})\s+\S/.exec(f.name.replace(/\.[^/.]+$/, '').replace(/_/g, ' '));
+              if (x) {
+                  const parts = x[1].split(/\s+-\s+/);
+                  let name = parts.length > 1 ? parts.pop().trim() : '';
+                  const au = normT(f.tagAuthor || '').split(' ').filter(Boolean);
+                  if (!name && au.length) { const w = x[1].split(/[\s.\-]+/).filter(Boolean); if (normT(w.slice(0, au.length).join(' ')) === au.join(' ')) name = w.slice(au.length).join(' '); }
+                  if (name) { saga = name; ser = normT(name); idx = +x[2]; sub = +x[3]; }
+              } }
             const pn = parseNum(t0); if (pn) { t0 = pn.rest; if (ser == null) { ser = pn.ser; idx = pn.idx; sub = pn.sub; } }
             if (saga && t0.toLowerCase().startsWith(saga.toLowerCase() + ' - ')) t0 = t0.slice(saga.length + 3).trim();
             { const u = unNote(t0); t0 = u.t; if (!note && u.note) note = u.note; }
@@ -3470,6 +3479,11 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         bucket(items, i => i.author !== 'Sin autor' && i.author.toLowerCase()).filter(l => l.length >= 2)
             .filter(l => ![...sagas, ...vers].some(g => { const st = new Set(g.list.map(ik)); return l.every(i => st.has(ik(i))); }))   // todos los libros del autor ya están en una misma saga: no se agrupa (evita redundancia)
             .sort((x, y) => cmpEs(x[0].author, y[0].author)).forEach(l => addTo(aut, l[0].author, l));
+        // una saga contenida en otra con el mismo nombre no se repite
+        for (let i = sagas.length - 1; i >= 0; i--) {
+            const g = sagas[i];
+            if (sagas.some(o => o !== g && normT(o.name) === normT(g.name) && g.list.every(b => o.list.includes(b)))) sagas.splice(i, 1);
+        }
         sagas.forEach(g => g.tag = 'Saga');
         vers.forEach(g => g.tag = g.list.length + ' versiones');
         aut.forEach(g => g.kind = 'author');
@@ -3603,7 +3617,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         const isVer = x => /versiones$/.test(x.g.tag || '');
         const showEntry = x => {
             x.g.list.forEach(i => used.add(ik(i)));
-            row(x.g.name, x.g.list.sort(byOrder), false, x.r ? [x.g.tag, x.r.s === 2 ? 'En escucha' : 'Ya escuchado'] : x.g.tag, x.g.color);
+            row(x.g.name, x.g.list.sort(x.g.list.every(i => i.idx != null) || !x.g.list.every(i => i.f.msgId) ? byOrder : (a, b) => a.f.msgId - b.f.msgId), false, x.r ? [x.g.tag, x.r.s === 2 ? 'En escucha' : 'Ya escuchado'] : x.g.tag, x.g.color);
         };
         const sagaEntries = [...hits.filter(isSaga), ...rest.filter(isSaga)];
         const otherEntries = [...hits.filter(x => !isSaga(x) && !isVer(x)), ...rest.filter(x => !isSaga(x) && !isVer(x))];
@@ -4430,6 +4444,7 @@ async function tgListFiles(ref) {
         const name = f.name || '';
         if (!AUDIO_EXT.test(name)) continue;
         const node = tgNode(c, m, name, Number(f.size), m.date || 0);
+        node.msgId = m.id;   // orden en el chat
         node.tagTitle = String(f.title || '').trim(); node.tagAuthor = String(f.performer || '').trim();   // lo que muestra Telegram
         out.push(node);
     }
