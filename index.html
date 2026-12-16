@@ -794,6 +794,10 @@
                 <input id="tg-sess-in" autocomplete="off" placeholder="Sesión copiada del otro dispositivo">
                 <button class="st-btn" onclick="tgImportSession()">Usar sesión</button>
             </div>
+            <div class="cfg-sec">
+                <div class="cfg-t">Sincronizar progreso entre dispositivos</div>
+                <button class="st-btn" id="tg-sync-btn" onclick="tgSyncToggle()">Sincronizar progreso: OFF</button>
+            </div>
             <div id="tg-status"></div>
         </div>
         <input id="st-q" placeholder="Buscar en la tienda" oninput="renderStore()">
@@ -2207,11 +2211,14 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 
             const savedTime = localStorage.getItem('audiobook_progress_' + currentFileName);
             // Cargar progreso desde IndexedDB primero (más fiable), con fallback a localStorage
-            dbGet("progress", currentFileName).then(entry => {
+            const _nmSync = currentFileName;
+            dbGet("progress", currentFileName).then(async entry => {
                 const idbTime = entry ? entry.time : null;
                 const lsTime = savedTime ? parseFloat(savedTime) : null;
                 // Usar el tiempo más alto de los dos (mayor progreso guardado)
-                const restoreTime = idbTime !== null ? idbTime : lsTime;
+                let restoreTime = idbTime !== null ? idbTime : lsTime;
+                // Sincronización (Telegram): si otro dispositivo guardó un progreso más reciente, usar ese
+                try { const rem = await tgSyncGet(_nmSync); if (rem && rem.t > 0 && rem.s > ((entry && entry.saved) || 0)) restoreTime = rem.t; } catch (e) {}
                 if (restoreTime && restoreTime > 0) {
                     allowSeek(); audio.currentTime = restoreTime;
                 }
@@ -2364,6 +2371,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             .catch(e => console.warn("Error guardando lastBook:", e));
         // Mantener localStorage como fallback secundario
         try { localStorage.setItem('audiobook_progress_' + currentFileName, audio.currentTime); } catch(e) {}
+        try { tgSyncPush(currentFileName, audio.currentTime); } catch(e) {}
     }
 
     progressBar.oninput = () => {
@@ -4336,6 +4344,61 @@ async function tgListFiles(ref) {
     }
     return out;
 }
+</script>
+
+<script>
+// ══ Sincronizar el progreso entre dispositivos (vía tus "Mensajes guardados" de Telegram) ══
+// Un solo mensaje de texto "ABOOK-SYNC1" con una línea por libro: hash(nombre) segundos fecha. Gana siempre el más reciente.
+// Es opcional: se activa con el botón del panel en cada dispositivo. Máx. ~170 libros (límite de un mensaje de Telegram).
+const SYNC_TAG = 'ABOOK-SYNC1';
+const syncHash = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
+const _sy = { on: false, msg: null, map: {}, dirty: {}, timer: null, last: 0 };
+function syncLabel() { const b = document.getElementById('tg-sync-btn'); if (b) b.textContent = 'Sincronizar progreso: ' + (_sy.on ? 'ON' : 'OFF'); }
+const _syWait = setInterval(async () => {
+    if (typeof db === 'undefined' || !db) return; clearInterval(_syWait);
+    try { _sy.on = !!(((await dbGet('settings', 'tgSyncOn')) || {}).value); } catch (e) {}
+    syncLabel();
+}, 400);
+async function tgSyncToggle() {
+    try {
+        if (!_sy.on) { const c = await tgGetClient(false); await syncFetch(c); }   // comprueba que Telegram está conectado
+        _sy.on = !_sy.on; await dbPut('settings', { key: 'tgSyncOn', value: _sy.on }); syncLabel();
+        alert(_sy.on ? 'Sincronización activada. Se guarda en tus Mensajes guardados de Telegram, en un mensaje que empieza por ' + SYNC_TAG + '. No lo borres. Actívala también en el otro dispositivo.' : 'Sincronización desactivada.');
+    } catch (e) { alert('Primero conecta Telegram en este dispositivo. ' + ((e && e.message) || '')); }
+}
+function syncParse(t) { const m = {}; (t || '').split('\n').slice(1).forEach(l => { const p = l.split(' '); if (p.length === 3) m[p[0]] = { t: +p[1], s: parseInt(p[2], 36) }; }); return m; }
+function syncText(m) { return SYNC_TAG + '\n' + Object.entries(m).sort((a, b) => b[1].s - a[1].s).slice(0, 170).map(([h, v]) => h + ' ' + Math.floor(v.t) + ' ' + v.s.toString(36)).join('\n'); }
+async function syncFetch(c) {
+    c = c || _tgc || await tgGetClient(false);
+    let msg = null;
+    if (_sy.msg) { const r = await c.getMessages('me', { ids: [_sy.msg] }); msg = (r && r[0] && r[0].message) ? r[0] : null; }
+    if (!msg) { const r = await c.getMessages('me', { search: SYNC_TAG, limit: 10 }); msg = (r || []).find(x => x && x.message && x.message.startsWith(SYNC_TAG)) || null; }
+    _sy.msg = msg ? msg.id : null; _sy.map = msg ? syncParse(msg.message) : {}; _sy.last = Date.now();
+}
+async function tgSyncGet(name) {
+    if (!_sy.on) return null;
+    try { if (Date.now() - _sy.last > 5000) await Promise.race([syncFetch(), new Promise((_, j) => setTimeout(() => j(new Error('timeout')), 6000))]); } catch (e) { return null; }
+    return _sy.map[syncHash(name)] || null;
+}
+function tgSyncPush(name, t) {
+    if (!_sy.on || !(t >= 2)) return;
+    _sy.dirty[syncHash(name)] = { t, s: Date.now() };
+    if (!_sy.timer) _sy.timer = setTimeout(syncFlush, 20000);
+}
+async function syncFlush() {
+    _sy.timer = null;
+    const d = _sy.dirty; _sy.dirty = {};
+    if (!_sy.on || !Object.keys(d).length) return;
+    try {
+        const c = _tgc || await tgGetClient(false); await syncFetch(c);
+        for (const h in d) if (!_sy.map[h] || _sy.map[h].s < d[h].s) _sy.map[h] = d[h];
+        const text = syncText(_sy.map);
+        if (_sy.msg) { try { await c.editMessage('me', { message: _sy.msg, text }); } catch (e) { if (!/MESSAGE_NOT_MODIFIED/.test((e && e.message) || '')) throw e; } }
+        else { const m = await c.sendMessage('me', { message: text }); _sy.msg = m.id; }
+    } catch (e) { console.warn('sync', e); for (const h in d) if (!_sy.dirty[h]) _sy.dirty[h] = d[h]; }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && _sy.on && Object.keys(_sy.dirty).length) syncFlush(); });
+audio.addEventListener('pause', () => { if (_sy.on && Object.keys(_sy.dirty).length) syncFlush(); });
 </script>
 
 </body>
