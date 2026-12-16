@@ -774,14 +774,8 @@
                 <button class="st-btn" onclick="tgSaveCreds().then(()=>alert('Claves guardadas.')).catch(e=>alert(e.message))">Guardar claves</button>
             </div>
             <div class="cfg-sec">
-                <div class="cfg-t">Telegram · 2. Teléfono</div>
-                <input id="tg-phone" type="tel" autocomplete="off" placeholder="Teléfono con prefijo (+34…)">
-                <button class="st-btn" onclick="tgLogin()">Pedir código</button>
-            </div>
-            <div class="cfg-sec">
-                <div class="cfg-t">Telegram · 3. Código</div>
-                <input id="tg-code" autocomplete="off" inputmode="numeric" placeholder="Código recibido">
-                <input id="tg-pass" type="password" autocomplete="off" placeholder="Contraseña 2 pasos (si tienes)">
+                <div class="cfg-t">Telegram · Contraseña 2 pasos (solo si tu cuenta la tiene)</div>
+                <input id="tg-pass" type="password" autocomplete="off" placeholder="Contraseña 2 pasos">
                 <button class="st-btn" onclick="tgSubmit()">Enviar</button>
                 <button class="st-btn st-sec" onclick="location.reload()">Cancelar / reiniciar</button>
             </div>
