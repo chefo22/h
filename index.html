@@ -949,7 +949,8 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             <div class="st-ha st-da"></div>
             <div class="st-ha st-di" style="margin-bottom:8px"></div>
             <button class="st-btn" id="st-dl" style="width:100%;padding:14px">DESCARGAR</button>
-            <button class="st-btn" id="st-play" style="width:100%;padding:14px;margin-top:8px;display:none">ESCUCHAR YA</button>
+            <button class="st-btn" id="st-play" style="width:100%;padding:14px;margin-top:8px;display:none">ESCUCHAR</button>
+            <button class="st-btn" id="st-cancel" style="width:100%;padding:14px;margin-top:8px;display:none">CANCELAR DESCARGA</button>
             <button class="st-btn" id="st-fin" style="width:100%;padding:12px;background:transparent;color:#888;font-size:.7rem;letter-spacing:1.5px;border-radius:18px;margin-top:2px"></button>
         </div>
     </div>
@@ -4001,7 +4002,22 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 
     // ── Escuchar mientras se descarga (Telegram): sw.js pide los trozos y esta página se los da ──
     const streamItems = new Map(), STREAM_MAX = 1024 * 1024;
+    let streamChain = Promise.resolve();
+    // lo escuchado se guarda como inicio de la descarga (solo si es continuo y no hay ya una descarga en marcha)
+    function streamKeep(it, start, buf) {
+        const key = ik(it), copy = buf.slice(0);
+        streamChain = streamChain.then(async () => {
+            if (storeDl.has(key)) return;
+            let meta = ((await dbGet('settings', PARTMETA + key)) || {}).value;
+            if (!meta || meta.size !== it.f.size) meta = { size: it.f.size, bytes: 0, n: 0 };
+            if (start > meta.bytes || start + copy.byteLength <= meta.bytes) return;
+            const blob = new Blob([copy.slice(meta.bytes - start)]);
+            await partSave(key, meta.n, blob, { size: meta.size, bytes: meta.bytes + blob.size, n: meta.n + 1 });
+        }).catch(e => console.warn('stream save', e));
+    }
     async function streamRead(it, start, end) {
+        const rec = await localBookRecord(it.f.name);   // si ya terminó de descargarse, se lee de la biblioteca
+        if (rec && rec.data && rec.data.size === it.f.size) return rec.data.slice(start, end).arrayBuffer();
         // primero lo que la descarga ya guardó en el dispositivo
         const key = ik(it), meta = ((await dbGet('settings', PARTMETA + key)) || {}).value;
         if (meta && start < meta.bytes) {
@@ -4013,7 +4029,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         }
         return new Promise((res, rej) => {   // lo demás se pide a Telegram
             const got = [];
-            it.f.download({ start, end }).on('data', c => got.push(c)).on('error', rej).on('end', () => new Blob(got).arrayBuffer().then(res, rej));
+            it.f.download({ start, end }).on('data', c => got.push(c)).on('error', rej).on('end', () => new Blob(got).arrayBuffer().then(buf => { streamKeep(it, start, buf); res(buf); }, rej));
         });
     }
     if ('serviceWorker' in navigator) {
@@ -4063,6 +4079,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         const setBtn = (t, pct, retry) => {
             it._dl = retry || t.startsWith('EN TU BIBLIOTECA') ? null : { t, pct };
             if (storeSheetIt !== it) return;
+            document.getElementById('st-cancel').style.display = it._dl ? '' : 'none';
             b.textContent = t;
             if (pct == null) resetBtn(); else { b.style.background = 'linear-gradient(90deg,var(--color-principal) ' + pct + '%,#2a2a2a ' + pct + '%)'; b.style.color = '#fff'; }
             b.disabled = !retry;
@@ -4081,7 +4098,10 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         b.onclick = () => { b.disabled = true; storeGet(it, setBtn, setInfo); };
         const pl = document.getElementById('st-play');
         pl.style.display = it.f.msgId && !has && navigator.serviceWorker && navigator.serviceWorker.controller ? '' : 'none';
-        pl.onclick = () => { if (!it._dl) { b.disabled = true; storeGet(it, setBtn, setInfo); } playStream(it); };
+        pl.onclick = () => playStream(it);   // solo escuchar: no se añade a la biblioteca
+        const cx = document.getElementById('st-cancel');
+        cx.style.display = storeDl.has(ik(it)) ? '' : 'none';
+        cx.onclick = () => { if (it._cancel) it._cancel(); cx.style.display = 'none'; };
     }
 
     // Tarjeta provisional en la biblioteca mientras se descarga: portada en gris que se va coloreando de izquierda a derecha
@@ -4097,6 +4117,11 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         c.querySelector('.dl-c').style.backgroundImage = d.cu;
         c.querySelector('.dl-t').textContent = d.title; c.querySelector('.dl-a').textContent = d.author;
         if (d.color) { c.style.setProperty('--color-principal', d.color); c.style.setProperty('--color-principal-rgb', hexToRgb(d.color)); }
+        const x = document.createElement('button');
+        x.textContent = '✕'; x.setAttribute('aria-label', 'Cancelar descarga');
+        x.style.cssText = 'position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:#000b;color:#fff;font-weight:700';
+        x.onclick = e => { e.stopPropagation(); if (confirm('¿Cancelar la descarga?') && d.it._cancel) d.it._cancel(); };
+        c.firstChild.style.position = 'relative'; c.firstChild.appendChild(x);
         c.style.cursor = 'pointer';
         c.onclick = () => { if (d.it) openDetail(d.it); };   // misma ficha que en la tienda: metadatos y progreso en vivo
         d.el = c; dlPaint(d);
@@ -4213,7 +4238,14 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             info('Conexión interrumpida. Reanudando en ' + wait + ' s… (' + mb(bytes) + ' MB conservados)');
             setTimeout(() => { if (!finished) attempt(); }, wait * 1000);
         };
+        it._cancel = () => {
+            if (finished) return;
+            attemptId++; cleanup(); dlRemove(key); delete it._dl; info('');
+            chain = chain.then(() => partClear(key));   // se borra lo descargado a medias
+            ui('DESCARGAR', null, true);
+        };
         const attempt = () => {
+            if (finished) return;
             const id = ++attemptId, base = bytes;
             last = Date.now();
             try { stream = base > 0 ? f.download({ start: base, maxConnections: 4 }) : f.download({ maxConnections: 4 }); }
@@ -4245,6 +4277,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
                     let cv = it.cover;
                     if (cv && !cv.startsWith("data:")) { try { cv = await blobToDataURL(await (await fetch(cv)).blob()); } catch (e) {} }
                     file._storeCover = cv;
+                    if (!storeDl.has(key)) return;
                     dlRemove(key);
                     file._storeTitle = it.title; file._storeAuthor = it.author === 'Sin autor' ? '' : it.author;
                     saveToLibrary(file);
@@ -4256,7 +4289,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         };
         ui('Conectando con MEGA…', 0); info(''); dlAdd(it);
         // ¿hay una descarga a medias de este libro? se continúa desde ahí
-        partLoad(key, total).then(pr => {
+        streamChain.then(() => partLoad(key, total)).then(pr => {
             if (pr) { chunks = pr.blobs; bytes = saved = pr.bytes; segN = pr.n; info('Reanudando desde ' + mb(bytes) + ' MB…'); show(); }
             attempt();
         }).catch(() => attempt());
