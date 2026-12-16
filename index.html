@@ -1386,6 +1386,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
     let sleepTimerInterval;
     let timerTotalSeconds = 0;
     let currentFileName = "";
+    let progressReady = false;   // no se guarda nada hasta recuperar la posición del libro
     let chapterStopPoint = null;
     let db;
 
@@ -2222,6 +2223,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             ui.style.display = 'block';
             document.querySelector('.player-container').classList.add('player-active');
             document.getElementById('library-list').classList.add('player-active');
+            progressReady = false;
             currentFileName = file.name;
             currentBookFile = file;
             fileLabel.textContent = "Libro: " + (currentFileName.length > 15 ? currentFileName.substring(0,12) + "..." : currentFileName);            // 1. Limpiar nombre del archivo (quitar extensión)
@@ -2293,12 +2295,14 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
                 // Usar el tiempo más alto de los dos (mayor progreso guardado)
                 let restoreTime = idbTime !== null ? idbTime : lsTime;
                 // Sincronización (Telegram): si otro dispositivo guardó un progreso más reciente, usar ese
-                try { const rem = await tgSyncGet(_nmSync); if (rem && rem.t > 0 && rem.s > ((entry && entry.saved) || 0)) restoreTime = rem.t; } catch (e) {}
+                try { const rem = await tgSyncGet(_nmSync); if (rem && rem.t > 0 && (rem.s > ((entry && entry.saved) || 0) || !(restoreTime >= 2))) restoreTime = rem.t; } catch (e) {}
                 if (restoreTime && restoreTime > 0) {
                     allowSeek(); audio.currentTime = restoreTime;
                 }
+                if (currentFileName === _nmSync) progressReady = true;
             }).catch(() => {
                 if (savedTime) { allowSeek(); audio.currentTime = parseFloat(savedTime); }
+                progressReady = true;
             });
 
             // Volver a mostrar suavemente
@@ -2427,7 +2431,9 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
     };
 
     function saveProgress() {
-        if (!currentFileName) return;
+        if (!currentFileName || !progressReady) return;
+        // sin cambio de posición no se renueva la fecha (abrir o pausar no debe ganar a otro dispositivo)
+        if (Math.abs(audio.currentTime - getProgressTime(currentFileName)) < 0.5) return;
         progressMem.set(currentFileName, audio.currentTime);
         progressSaved.set(currentFileName, Date.now());
         if (isFinished(audio.currentTime, audio.duration)) {
@@ -4793,7 +4799,7 @@ async function syncPull() {
         let changed = false;
         Object.values(_sy.map).forEach(v => {
             if (v.n === currentFileName && !audio.paused) return;
-            if (v.s <= (progressSaved.get(v.n) || 0)) return;
+            if (v.s <= (progressSaved.get(v.n) || 0) && (progressMem.get(v.n) || 0) >= 2) return;
             if (Math.abs((progressMem.get(v.n) || 0) - v.t) >= 1) changed = true;
             progressMem.set(v.n, v.t); progressSaved.set(v.n, v.s);
             dbPut('progress', { name: v.n, time: v.t, saved: v.s }).catch(() => {});
@@ -4808,7 +4814,8 @@ async function syncPull() {
         await syncFlush();
         if (changed) displayLibrary();
         renderRemote();
-    } catch (e) { console.warn('sync pull', e); }
+        syncLabel();
+    } catch (e) { console.warn('sync pull', e); const b = document.getElementById('tg-sync-btn'); if (b) b.textContent = 'Sincronizar progreso: ON (sin conexión)'; }
 }
 // Libros empezados que no están descargados aquí: tarjetas iguales que las de la biblioteca
 let remoteStoreAsked = false, remoteGen = 0;
@@ -4901,6 +4908,8 @@ async function clearProgress(name, key) {
 }
 
 document.addEventListener('visibilitychange', () => { if (!_sy.on) return; if (!document.hidden) syncPull(); else if (Object.keys(_sy.dirty).length) syncFlush(); });
+// con la app abierta a la vista, mira cada minuto si hay progreso nuevo de otro dispositivo
+setInterval(() => { if (_sy.on && !document.hidden) syncPull(); }, 60000);
 audio.addEventListener('pause', () => { if (_sy.on && Object.keys(_sy.dirty).length) syncFlush(); });
 </script>
 
