@@ -4,6 +4,7 @@
     <script src="https://cdn.jsdelivr.net/npm/megajs@1/dist/main.browser-umd.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jsmediatags/3.9.5/jsmediatags.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/mp4box@0.5.2/dist/mp4box.all.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -760,9 +761,40 @@
         </div>
         <div id="st-cfg">
             <div id="store-list" style="width:100%"></div>
-            <input id="store-name" placeholder="Nombre (opcional)">
-            <input id="store-url" type="password" autocomplete="off" placeholder="Enlace de la tienda">
-            <button class="st-btn" onclick="addStore()">Añadir</button>
+            <div class="cfg-sec">
+                <div class="cfg-t">Añadir tienda</div>
+                <input id="store-name" placeholder="Nombre (opcional)">
+                <input id="store-url" type="password" autocomplete="off" placeholder="Enlace de MEGA, o tg:@canal / tg:-100123…">
+                <button class="st-btn" onclick="addStore()">Añadir</button>
+            </div>
+            <div class="cfg-sec">
+                <div class="cfg-t">Telegram · 1. Claves</div>
+                <input id="tg-id" inputmode="numeric" autocomplete="off" placeholder="api_id">
+                <input id="tg-hash" autocomplete="off" placeholder="api_hash">
+                <button class="st-btn" onclick="tgSaveCreds().then(()=>alert('Claves guardadas.')).catch(e=>alert(e.message))">Guardar claves</button>
+            </div>
+            <div class="cfg-sec">
+                <div class="cfg-t">Telegram · 2. Teléfono</div>
+                <input id="tg-phone" type="tel" autocomplete="off" placeholder="Teléfono con prefijo (+34…)">
+                <button class="st-btn" onclick="tgLogin()">Pedir código</button>
+            </div>
+            <div class="cfg-sec">
+                <div class="cfg-t">Telegram · 3. Código</div>
+                <input id="tg-code" autocomplete="off" inputmode="numeric" placeholder="Código recibido">
+                <input id="tg-pass" type="password" autocomplete="off" placeholder="Contraseña 2 pasos (si tienes)">
+                <button class="st-btn" onclick="tgSubmit()">Enviar</button>
+                <button class="st-btn st-sec" onclick="location.reload()">Cancelar / reiniciar</button>
+            </div>
+            <div class="cfg-sec">
+                <div class="cfg-t">Telegram · Sin código (QR)</div>
+                <button class="st-btn" onclick="tgLoginQR()">Mostrar QR</button>
+            </div>
+            <div class="cfg-sec">
+                <div class="cfg-t">Telegram · Pegar sesión</div>
+                <input id="tg-sess-in" autocomplete="off" placeholder="Sesión copiada del otro dispositivo">
+                <button class="st-btn" onclick="tgImportSession()">Usar sesión</button>
+            </div>
+            <div id="tg-status"></div>
         </div>
         <input id="st-q" placeholder="Buscar en la tienda" oninput="renderStore()">
         <div id="store-status"></div>
@@ -817,6 +849,15 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 #st-cfg input,#st-q{flex:1;min-width:0;background:#1c1c1c;border:1px solid #333;color:#eee;border-radius:10px;padding:10px 12px;font-size:.85rem}
 #st-q{display:none;margin:0 0 8px;width:100%;box-sizing:border-box}
 .st-btn{background:var(--color-principal);color:#fff;border:0;border-radius:8px;padding:10px 18px;font-weight:700;font-size:.85rem}
+#st-cfg{flex-direction:column;flex-wrap:nowrap;gap:12px;text-align:left}
+#st-cfg input{flex:none;width:100%;box-sizing:border-box;font-size:.95rem;padding:13px 14px}
+#st-cfg .st-btn{width:100%;padding:13px;font-size:.95rem}
+.cfg-sec{display:flex;flex-direction:column;gap:8px;background:#101010;border:1px solid #222;border-radius:16px;padding:14px}
+.cfg-t{font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:#7a8aa5;font-weight:700}
+#tg-status textarea{width:100%;box-sizing:border-box;margin:8px 0;background:#1c1c1c;border:1px solid #333;color:#eee;border-radius:10px;padding:10px;font-size:.7rem;word-break:break-all}
+#tg-status .st-btn{width:100%}
+.st-btn.st-sec{background:#222;color:#bbb}
+#tg-status{font-size:.85rem;color:#9ab;padding:0 4px;min-height:1.2em}
 .st-btn:disabled{background:#2a2a2a;color:#888}
 #store-status{color:#888;font-size:.72rem;padding:0 0 6px}
 #store-name{flex:1 1 100%!important}
@@ -3025,10 +3066,10 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
     }
 
     async function loadOneStore(s) {
-        const folder = mega.File.fromURL(s.url);
-        await folder.loadAttributes();
         const imgs = {}, ctx = { cat: null };
-        const files = storeCollect(folder, [], imgs, ctx);
+        let files;
+        if (/^(tg:|(https?:\/\/)?t\.me\/)/i.test(s.url.trim())) files = await tgListFiles(s.url.trim().replace(/^tg:/i, '').trim());   // fuente Telegram
+        else { const folder = mega.File.fromURL(s.url); await folder.loadAttributes(); files = storeCollect(folder, [], imgs, ctx); }
         let catalog = {};
         // catálogo: un único archivo pequeño con portadas y metadatos, guardado en caché (uno por tienda)
         if (ctx.cat) {
@@ -3062,7 +3103,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             status.textContent = "Añade el enlace de una tienda."; document.getElementById('st-cfg').style.display = 'flex';
             return;
         }
-        if (!window.mega) { status.textContent = "No se pudo cargar megajs (revisa tu conexión)."; return; }
+        if (!window.mega && storeList.some(x => !/^tg:/i.test(x.url))) { status.textContent = "No se pudo cargar megajs (revisa tu conexión)."; return; }
         status.textContent = "Cargando " + (storeList.length > 1 ? storeList.length + " tiendas" : "tienda") + "...";
         const res = await Promise.allSettled(storeList.map(loadOneStore));
         const all = [], errs = []; let noCat = 0;
@@ -3072,7 +3113,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         });
         storeItems = all;
         applyMeta();
-        status.textContent = "";   // los errores de cada tienda (p. ej. sin conexión) solo van a la consola, no se muestran
+        status.textContent = errs.length ? errs.join(" · ") : "";
         renderStore();
     }
 
@@ -4144,6 +4185,156 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         a.download = 'catalog.json'; a.click();
         st.textContent = "catalog.json generado: súbelo a la carpeta de MEGA y pulsa refrescar.";
     }
+</script>
+
+<script>
+// ══ Fuente Telegram (MTProto con tu propia cuenta, sin bot) ══════════════════
+// Solo se consulta el canal indicado en la tienda (tg:@canal o tg:-100…). No se lista ni se guarda ningún otro chat.
+// Cada archivo se expone como un "nodo" con la misma interfaz que megajs (name, size, timestamp, download({start,end})),
+// así el resto de la PWA (portadas, capítulos, descarga con reanudación) funciona sin cambios.
+const TG_LIB = './vendor/telegram.js';   // bundle de GramJS construido por ti (los conversores de CDN como esm.sh rompen GramJS)
+const TG_REQ = 512 * 1024;                  // tamaño de cada petición; los offsets van alineados a esto
+let _tgc = null;
+
+async function tgGetClient(interactive) {
+    if (_tgc) return _tgc;
+    const mod = await import(TG_LIB), L = mod.TelegramClient ? mod : mod.default;
+    let cr = null; try { cr = ((await dbGet('settings', 'tgCreds')) || {}).value; } catch (e) {}
+    if (!cr) throw new Error('Rellena api_id y api_hash en el panel y pulsa "Guardar claves".');
+    let ses = ''; try { ses = ((await dbGet('settings', 'tgSession')) || {}).value || ''; } catch (e) {}
+    const c = new L.TelegramClient(new ((L.sessions && L.sessions.StringSession) || L.StringSession)(ses), cr.id, cr.hash, { connectionRetries: 5 });
+    c._L = L;
+    if (ses) { await c.connect(); if (!(await c.checkAuthorization())) ses = ''; }
+    if (!ses) {
+        if (!interactive) throw new Error('Telegram: sesión caducada, vuelve a iniciar sesión.');
+        if (_tgQR) {
+            tgStatus('1/3 Conectando con los servidores de Telegram…');
+            if (!c.connected) await Promise.race([c.connect(), new Promise((_, j) => setTimeout(() => j(new Error('No conecta con Telegram tras 20 s (¿red bloqueada, VPN, Brave Shields?)')), 20000))]);
+            tgStatus('2/3 Conectado. Pidiendo el QR a Telegram…');
+            await c.signInUserWithQrCode({ apiId: cr.id, apiHash: cr.hash }, {
+                qrCode: async code => {
+                    const b = btoa(String.fromCharCode(...code.token)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+                    const el = document.getElementById('tg-status');
+                    el.innerHTML = '<div style="margin-bottom:10px">En tu móvil: Telegram > Ajustes > Dispositivos > Escanear QR, y escanea este código (se renueva solo cada ~30 s).</div><div id="tg-qr" style="background:#fff;padding:14px;border-radius:14px;display:inline-block"></div>';
+                    try { new QRCode(document.getElementById('tg-qr'), { text: 'tg://login?token=' + b, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.L }); }
+                    catch (e) { el.textContent = 'No se pudo dibujar el QR (¿sin internet para cargar la librería?): ' + e.message; }
+                    el.insertAdjacentHTML('beforeend', '<div style="margin-top:12px">¿Sin otro dispositivo? Toca aquí y confirma en Telegram: <a style="color:#4a90e2;font-size:1.05rem" href="tg://login?token=' + b + '">ABRIR TELEGRAM</a></div>');
+                    try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (x) {}
+                },
+                password: () => new Promise(r => { _tgWaitFor = { r, el: 'tg-pass' }; tgStatus('Escribe la contraseña de 2 pasos en su campo y pulsa "Enviar".'); }),
+                onError: async e => { console.warn(e); tgStatus('Error: ' + ((e && e.message) || e)); return true; }
+            });
+        } else await c.start({
+            forceSMS: true,
+            phoneNumber: async () => { const v = (document.getElementById('tg-phone').value || '').replace(/[^\d+]/g, ''); if (!v) throw new Error('Escribe tu teléfono con prefijo.'); tgStatus('Pidiendo código a ' + v + '…'); return v; },
+            phoneCode: () => new Promise(r => { _tgWaitFor = { r, el: 'tg-code' }; tgStatus('Código enviado. Escríbelo en su campo y pulsa "Enviar".'); }),
+            password: () => new Promise(r => { _tgWaitFor = { r, el: 'tg-pass' }; tgStatus('Tu cuenta tiene verificación en 2 pasos: escribe la contraseña y pulsa "Enviar".'); }),
+            onError: async e => { console.warn(e); const m = (e && e.message) || String(e); if (/API_ID_INVALID|API_ID_PUBLISHED_FLOOD/.test(m)) { alert('Telegram: ' + m + '\nRevisa api_id y api_hash y vuelve a pulsar el botón.'); return true; } alert('Telegram: ' + m); return false; }
+        });
+        await dbPut('settings', { key: 'tgSession', value: c.session.save() });   // la sesión se queda solo en este dispositivo
+    }
+    return (_tgc = c);
+}
+let _tgWaitFor = null, _tgQR = false;
+const tgStatus = t => { const e = document.getElementById('tg-status'); if (e) { e.textContent = t; try { e.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (x) {} } };
+function tgSubmit() {
+    if (!_tgWaitFor) return tgStatus('Primero pulsa "Pedir código".');
+    const w = _tgWaitFor; _tgWaitFor = null;
+    w.r((document.getElementById(w.el).value || '').trim());
+    tgStatus('Comprobando…');
+}
+async function tgSaveCreds() {
+    const id = parseInt((document.getElementById('tg-id').value || '').replace(/\D/g, ''), 10), hash = (document.getElementById('tg-hash').value || '').replace(/\s/g, '');
+    if (!id) throw new Error('El api_id debe ser un número.');
+    if (!/^[0-9a-f]{32}$/i.test(hash)) throw new Error('El api_hash debe tener 32 letras y números (ahora tiene ' + hash.length + ').');
+    document.getElementById('tg-id').value = id; document.getElementById('tg-hash').value = hash;
+    await dbPut('settings', { key: 'tgCreds', value: { id, hash } });
+    await dbPut('settings', { key: 'tgSession', value: '' });   // con otras claves, sesión nueva
+    _tgc = null;
+}
+const _tgWait = setInterval(async () => {
+    if (typeof db === 'undefined' || !db) return; clearInterval(_tgWait);
+    try { const c = ((await dbGet('settings', 'tgCreds')) || {}).value; if (c) { document.getElementById('tg-id').value = c.id; document.getElementById('tg-hash').value = c.hash; } } catch (e) {}
+}, 400);
+async function tgShowSession() {
+    const v = ((await dbGet('settings', 'tgSession')) || {}).value || '', el = document.getElementById('tg-status');
+    el.innerHTML = '<div>Sesión iniciada. Para usar la app en tu móvil, copia esta sesión y pégala allí en "Pegar sesión". Es como una llave de tu cuenta: no la compartas con nadie.</div><textarea id="tg-sess-out" readonly rows="4"></textarea><button class="st-btn" onclick="tgCopySession()">Copiar sesión</button>';
+    document.getElementById('tg-sess-out').value = v;
+    try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (x) {}
+}
+function tgCopySession() {
+    const t = document.getElementById('tg-sess-out'); t.focus(); t.select(); t.setSelectionRange(0, 99999);
+    let ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+    if (!ok && navigator.clipboard) navigator.clipboard.writeText(t.value).then(() => alert('Sesión copiada.'));
+    else alert(ok ? 'Sesión copiada.' : 'Mantén pulsado el texto y elige Copiar.');
+}
+async function tgImportSession() {
+    const v = (document.getElementById('tg-sess-in').value || '').trim();
+    if (!v) return tgStatus('Pega primero la sesión.');
+    try { await dbPut('settings', { key: 'tgSession', value: v }); _tgc = null; tgStatus('Comprobando sesión…'); await tgGetClient(false); tgStatus('Telegram conectado.'); loadStore(); }
+    catch (e) { _tgc = null; tgStatus('Error: ' + ((e && e.message) || e)); }
+}
+async function tgLoginQR() { tgStatus('Conectando con Telegram… espera unos segundos.'); _tgQR = true; try { await tgLogin(); } finally { _tgQR = false; } }
+async function tgLogin() {
+    try { await tgSaveCreds(); await tgGetClient(true); tgStatus('Telegram conectado.'); await tgShowSession(); alert('Telegram conectado.'); loadStore(); }
+    catch (e) { _tgc = null; const m = (e && e.message) || String(e); if (!/API_ID_INVALID/.test(m)) alert('Telegram: ' + m); }
+}
+
+async function tgEntity(c, ref) {
+    ref = ref.replace(/^(?:https?:\/\/)?t\.me\//i, '');
+    const inv = ref.match(/^(?:\+|joinchat\/)([\w-]+)/i);   // enlace de invitación de un canal privado en el que ya eres miembro
+    if (inv) {
+        const r = await c.invoke(new c._L.Api.messages.CheckChatInvite({ hash: inv[1] }));
+        if (r && r.chat) return r.chat;
+        throw new Error('Tu cuenta no es miembro de ese canal.');
+    }
+    ref = ref.replace(/^@/, '');
+    const q = /^-?\d+$/.test(ref) ? Number(ref) : ref;
+    try { return await c.getEntity(q); }
+    catch (e) { await c.getDialogs({ limit: 500 }); return await c.getEntity(q); }   // solo rellena la caché interna; no se muestra ni guarda nada
+}
+
+function tgNode(c, m, name, size, ts) {
+    const ds = m.document ? m.document.size : null;                      // tamaño original (entero "big-integer" de GramJS)
+    const zero = (ds && ds.minus) ? ds.minus(ds) : null;
+    const big = n => zero ? zero.add(n) : (typeof ds === 'bigint' ? BigInt(n) : n);   // GramJS pide enteros "big-integer"
+    return { name, size, timestamp: ts, download(o) {
+        o = o || {};
+        const st = { h: {}, dead: false, on(e, f) { this.h[e] = f; return this; }, destroy() { this.dead = true; } };
+        setTimeout(async () => {
+            const start = o.start || 0, end = o.end != null ? Math.min(o.end, size) : size;
+            let pos = Math.floor(start / TG_REQ) * TG_REQ, got = 0;
+            try {
+                for await (const ch of c.iterDownload({ file: m.media, offset: big(pos), requestSize: TG_REQ })) {
+                    if (st.dead) return;
+                    let a = 0, b = ch.length;
+                    if (pos < start) a = start - pos;
+                    if (pos + ch.length > end) b = end - pos;
+                    if (b > a) { const u = ch.subarray(a, b); got += u.length; if (st.h.data) st.h.data(u); if (st.h.progress) st.h.progress({ bytesLoaded: start + got }); }
+                    pos += ch.length;
+                    if (pos >= end) break;
+                }
+                if (!st.dead && st.h.end) st.h.end();
+            } catch (e) {
+                console.warn('tg download', e);
+                if (!window._tgAlerted) { window._tgAlerted = 1; alert('Telegram (descarga): ' + ((e && e.message) || e)); }   // diagnóstico; se puede quitar cuando funcione
+                if (!st.dead && st.h.error) st.h.error(e);
+            }
+        }, 0);
+        return st;
+    } };
+}
+
+async function tgListFiles(ref) {
+    const c = await tgGetClient(false), ent = await tgEntity(c, ref), out = [];
+    for await (const m of c.iterMessages(ent, { limit: 5000 })) {
+        const f = m.file; if (!f || !m.media) continue;
+        const name = f.name || '';
+        if (!AUDIO_EXT.test(name)) continue;
+        out.push(tgNode(c, m, name, Number(f.size), m.date || 0));
+    }
+    return out;
+}
 </script>
 
 </body>
