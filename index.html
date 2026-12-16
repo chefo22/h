@@ -906,8 +906,8 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 /* Tarjetas de la tienda: sin la animación genérica (evita el segundo "parpadeo" al quitar la clase) ni transiciones de color en cascada */
 #st-body .book-card{animation:none}
 #st-body .book-card *{transition:none}
-#st-body .book-card .st-img{position:absolute;inset:0;border-radius:inherit;background-size:cover;background-position:center;opacity:0;transition:opacity .4s ease}
-#st-body .book-card .st-img.on{opacity:1}
+#st-body .book-card .st-img,.remote-card .st-img{position:absolute;inset:0;border-radius:inherit;background-size:cover;background-position:center;opacity:0;transition:opacity .4s ease}
+#st-body .book-card .st-img.on,.remote-card .st-img.on{opacity:1}
 #st-body .book-thumb{background:linear-gradient(160deg,hsl(var(--sk,220) 24% 17%),hsl(calc(var(--sk,220) + 35) 24% 10%))}
 #st-body .book-thumb.st-skel::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.08) 50%,transparent 70%);background-size:220% 100%;animation:stShim 1.5s linear infinite}
 @keyframes stShim{from{background-position:120% 0}to{background-position:-120% 0}}
