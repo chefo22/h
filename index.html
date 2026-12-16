@@ -3332,14 +3332,32 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         obs.observe(d);   // todas las tarjetas se observan: al verse una se precargan las siguientes de su fila
         return d;
     }
+    // Trae de una vez todas las miniaturas de Telegram, también las que no están en pantalla
+    let thumbsRunning = false;
+    async function loadAllThumbs() {
+        if (thumbsRunning) return; thumbsRunning = true;
+        const queue = storeItems.filter(it => it.f.thumb && !it.cover);
+        const worker = async () => {
+            let it;
+            while ((it = queue.shift())) {
+                if (it.cover) continue;
+                const u = await getStoreCover(it); if (!u) continue;
+                it.cover = u; it.tried = true; it._done = true;
+                (it._cards || []).forEach(c => { if (c.isConnected) { paintColor(it, c); paintCardImg(c.firstChild, it); } });
+            }
+        };
+        try { await Promise.all([worker(), worker(), worker(), worker()]); } finally { thumbsRunning = false; }
+    }
+
     async function lazyCover(d) {
         const it = d._it;
         const r = await withSlot(async () => {
             if (!d.isConnected || !(d._vis || d._near) || it.tried) return null;   // ya no está a la vista: no se descarga nada
             it.tried = true;
-            const res = await Promise.all([getStoreCover(it), getStoreChapters(it)]);
-            await new Promise(ok => setTimeout(ok, 120));             // respiro entre libros para no saturar MEGA
-            return res;
+            const cover = await getStoreCover(it);
+            // con miniatura de Telegram no se baja nada del audio
+            const res = [cover, it.f.thumb && cover ? it.chapters : await getStoreChapters(it)];
+                        return res;
         });
         d._q = false;
         if (!r) return;
@@ -3458,6 +3476,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 
     let storeRenderTok = 0;
     async function renderStore() {
+        setTimeout(loadAllThumbs, 300);
         const tok = ++storeRenderTok;
         const body = document.getElementById('st-body');
         storeOwnedSet = await storeOwned();
@@ -3470,7 +3489,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         const prefetch = (c, near) => {
             const it = c._it; if (!it) return;
             if (it.cover) { warmCover(it); return; }
-            if (near && !c._q && !it.tried && !it._done && (typeof coverWait === 'undefined' || coverWait.length < 6)) { c._near = true; c._q = true; lazyCover(c); }
+            if (near && !c._q && !it.tried && !it._done && (typeof coverWait === 'undefined' || coverWait.length < 12)) { c._near = true; c._q = true; lazyCover(c); }
         };
         const obs = new IntersectionObserver(es => es.forEach(e => {
             const d = e.target; d._vis = e.isIntersecting; d._obs = obs;
@@ -3594,11 +3613,15 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
     // Descarga solo un rango de bytes del archivo en MEGA
     function rangeBlob(node, start, end) {
         return new Promise((res, rej) => {
-            const ch = [];
+            const ch = []; let timer;
             const st = node.download({ start, end });
-            st.on('data', c => ch.push(c));
-            st.on('error', rej);
-            st.on('end', () => res(new Blob(ch)));
+            const stop = () => { clearTimeout(timer); try { st.destroy && st.destroy(); } catch (e) {} };
+            // si se queda 25 s sin recibir nada, se abandona para no bloquear a las demás carátulas
+            const arm = () => { clearTimeout(timer); timer = setTimeout(() => { stop(); rej(new Error('descarga parada')); }, 25000); };
+            arm();
+            st.on('data', c => { ch.push(c); arm(); });
+            st.on('error', e => { stop(); rej(e); });
+            st.on('end', () => { clearTimeout(timer); res(new Blob(ch)); });
         });
     }
 
@@ -3763,11 +3786,13 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         const total = node.size || 0;
         // 1) solo se baja una cabecera pequeña (512 KB). Después se pide por rango SOLO lo necesario:
         //    en M4A/M4B el bloque "moov" exacto (al principio o al final); en MP3 el tamaño exacto de la etiqueta ID3.
-        let head = await headBlob(node, HEAD_BYTES);
+        // pide solo ese rango; si falla, el método antiguo
+        const firstBytes = async n => { if (total) { try { return await rangeBlob(node, 0, Math.min(n, total)); } catch (e) {} } return headBlob(node, n); };
+        let head = await firstBytes(HEAD_BYTES);
         let bytes = new Uint8Array(await head.arrayBuffer());
         if (bytes.length > 10 && fourcc(bytes, 4) !== 'ftyp' && bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) {
             const tagEnd = 10 + synchsafe(bytes, 6);
-            if (tagEnd + 8192 > bytes.length) { head = await headBlob(node, Math.min(tagEnd + 8192, 25 * 1048576)); bytes = new Uint8Array(await head.arrayBuffer()); }
+            if (tagEnd + 8192 > bytes.length) { head = await firstBytes(Math.min(tagEnd + 8192, 25 * 1048576)); bytes = new Uint8Array(await head.arrayBuffer()); }
         }
         D("descargado " + (bytes.length / 1048576).toFixed(1) + " MB del inicio");
         let blob = head, chapters = { has: null }, duration = null;
@@ -3817,13 +3842,34 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         });
     }
 
+    // Reduce la carátula a 480 px: ocupa mucho menos y se pinta antes
+    function shrinkStoreCover(src) {
+        return new Promise(res => {
+            const im = new Image();
+            im.onload = () => {
+                const k = Math.min(1, 480 / Math.max(im.width, im.height));
+                const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+                try { c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); const out = c.toDataURL('image/jpeg', .85); res(out.length < src.length ? out : src); } catch (e) { res(src); }
+            };
+            im.onerror = () => res(src);
+            im.src = src;
+        });
+    }
+
     async function getStoreCover(it, force) {
         const key = "storeCover6:" + ik(it);
-        if (!force) { try { const c = await dbGet("settings", key); if (c && c.value) return c.value === "none" ? null : c.value; } catch (e) {} }
+        if (!force) { try { const c = await dbGet("settings", key); if (c && c.value && (c.value !== "none" || !it.f.thumb)) return c.value === "none" ? null : c.value; } catch (e) {} }
+        if (it.f.thumb && !force) {
+            try {
+                const u = await Promise.race([it.f.thumb(), new Promise((_, j) => setTimeout(() => j(new Error('timeout')), 15000))]);
+                if (u) { dbPut("settings", { key, value: u }).catch(() => {}); return u; }
+            } catch (e) { console.warn("Miniatura:", e); }
+        }
         // 1) portada incrustada en el propio archivo (única fuente; no se busca nada en internet ni en carpetas)
         let val = null;
-        try { val = (await analyzeOnce(it, force)).cover; }
+        try { val = (await analyzeOnce(it, force).catch(() => new Promise(ok => setTimeout(ok, 1500)).then(() => analyzeOnce(it)))).cover; }   // un reintento
         catch (e) { storeDiag[it.f.name] = "error: " + (e && e.message || e); console.warn("Portada incrustada:", e); return null; }
+        if (val) val = await shrinkStoreCover(val);
         dbPut("settings", { key, value: val || "none" }).catch(() => {});
         return val;
     }
@@ -3855,7 +3901,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 
     let coverActive = 0; const coverWait = [];
     async function withSlot(fn) {
-        if (coverActive >= 2) await new Promise(r => coverWait.push(r));
+        if (coverActive >= 4) await new Promise(r => coverWait.push(r));
         coverActive++;
         try { return await fn(); } finally { coverActive--; const n = coverWait.shift(); if (n) n(); }
     }
@@ -4303,7 +4349,14 @@ function tgNode(c, m, name, size, ts) {
     const ds = m.document ? m.document.size : null;                      // tamaño original (entero "big-integer" de GramJS)
     const zero = (ds && ds.minus) ? ds.minus(ds) : null;
     const big = n => zero ? zero.add(n) : (typeof ds === 'bigint' ? BigInt(n) : n);   // GramJS pide enteros "big-integer"
-    return { name, size, timestamp: ts, download(o) {
+    // miniatura de la carátula que Telegram ya tiene hecha (pocos KB)
+    const th = ((m.document && m.document.thumbs) || []).filter(t => t.w).sort((a, b) => b.w * b.h - a.w * a.h)[0];
+    const thumb = th && (async () => {
+        const buf = await c.downloadMedia(m, { thumb: th });
+        if (!buf || !buf.length) return null;
+        return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(new Blob([buf], { type: 'image/jpeg' })); });
+    });
+    return { name, size, timestamp: ts, thumb, download(o) {
         o = o || {};
         const st = { h: {}, dead: false, on(e, f) { this.h[e] = f; return this; }, destroy() { this.dead = true; } };
         setTimeout(async () => {
