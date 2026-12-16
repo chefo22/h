@@ -4701,7 +4701,7 @@ async function tgListFiles(ref) {
 // ══ Sincronizar el progreso entre dispositivos (vía tus "Mensajes guardados" de Telegram) ══
 // Mensajes de texto "ABOOK-SYNC2" con una línea por libro (segundos, fecha, duración, nombre). Gana siempre el más reciente.
 // Es opcional: se activa con el botón del panel en cada dispositivo. Si no caben en un mensaje, se reparten en varios.
-const SYNC_TAG = 'ABOOK-SYNC2';
+const SYNC_TAG = 'ABOOK-SYNC3';   // etiqueta nueva: las versiones antiguas no pueden pisar este mensaje
 const syncHash = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
 const _sy = { on: false, ids: [], map: {}, dirty: {}, timer: null, last: 0, busy: null };
 function syncLabel() { const b = document.getElementById('tg-sync-btn'); if (b) b.textContent = 'Sincronizar progreso: ' + (_sy.on ? 'ON' : 'OFF'); }
@@ -4722,15 +4722,16 @@ async function tgSyncToggle() {
 // Formato de línea: segundos ⇥ fecha ⇥ duración ⇥ nombre del archivo
 function syncParse(t, m) {
     (t || '').split('\n').slice(1).forEach(l => {
-        const p = l.split('\t'); if (p.length < 4) return;
-        const n = p.slice(3).join('\t'), h = syncHash(n), v = { t: +p[0], s: parseInt(p[1], 36), d: +p[2], n };
+        // Telegram cambia las tabulaciones por espacios: se separa por cualquier espacio en blanco
+        const p = l.match(/^(\d+)\s+([0-9a-z]+)\s+(\d+)\s+(.+)$/); if (!p) return;
+        const n = p[4], h = syncHash(n), v = { t: +p[1], s: parseInt(p[2], 36), d: +p[3], n };
         if (!m[h] || m[h].s < v.s) m[h] = v;
     });
 }
 function syncChunks(m) {
     const out = []; let cur = SYNC_TAG;
     Object.values(m).sort((a, b) => b.s - a.s).forEach(v => {
-        const line = '\n' + [Math.floor(v.t), v.s.toString(36), Math.floor(v.d || 0), v.n].join('\t');
+        const line = '\n' + [Math.floor(v.t), v.s.toString(36), Math.floor(v.d || 0), v.n].join(' ');
         if (cur.length + line.length > 3900) { out.push(cur); cur = SYNC_TAG; }
         cur += line;
     });
