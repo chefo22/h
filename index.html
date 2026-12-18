@@ -2270,7 +2270,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
                 chapBox.innerHTML = '<div style="padding:15px; color:#888; text-align:center; font-size:0.85rem;"><i class="material-icons" style="font-size:18px; vertical-align:middle; margin-right:5px; animation: pulse 1.5s infinite;">hourglass_empty</i>Leyendo binarios...</div>';
             }            // Carga de capítulos en segundo plano, después de que la UI esté fluida
             const scheduleChaptersLoad = () => {
-                if (file._stream) document.getElementById("chapters-status-title").innerText = "Capítulos al terminar la descarga";
+                if (file._stream) analyzeChaptersStream(file);
                 else if (typeof analyzeChaptersBinary === "function") {
                     if (window.requestIdleCallback) {
                         requestIdleCallback(() => analyzeChaptersBinary(file), { timeout: 2000 });
@@ -2880,6 +2880,27 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
     });
 
     // --- MOTOR DE EXTRACCIÓN MAESTRA BINARIA ---
+    // Libros de la nube: solo se baja el trozo con la tabla de capítulos (el bloque moov), no el audiolibro entero
+    async function analyzeChaptersStream(file) {
+        const chapStatus = document.getElementById('chapters-status-title');
+        const box = document.getElementById('chapters-list-box');
+        if (!/\.(m4a|m4b|mp4)$/i.test(file.name)) {
+            if (chapStatus) chapStatus.innerText = 'Formato sin capítulos binarios';
+            if (box) box.innerHTML = '<div style="padding:15px; color:#666; text-align:center; font-size:0.85rem;">Solo archivos M4B/M4A soportan esta tabla.</div>';
+            return;
+        }
+        const nm = file.name;
+        if (chapStatus) chapStatus.innerText = 'Leyendo capítulos...';
+        let list = null;
+        try { list = await getStoreChapterList(file._stream.it); } catch (e) {}
+        if (currentFileName !== nm) return;
+        if (list) showChaptersResult(list);
+        else {
+            if (chapStatus) chapStatus.innerText = 'No se pudieron leer';
+            if (box) box.innerHTML = '<div style="padding:15px; color:#ff4757; text-align:center; font-size:0.85rem;">No se pudo leer la tabla de capítulos. Se reintentará al volver a abrir el libro.</div>';
+        }
+    }
+
     async function analyzeChaptersBinary(file) {
         const chapStatus = document.getElementById('chapters-status-title');
         const box = document.getElementById('chapters-list-box');
@@ -3879,6 +3900,71 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         return { has: false };
     }
 
+    // Lista completa de capítulos Nero (chpl) a partir del bloque moov ya descargado
+    function mp4ChplList(b) {
+        for (let i = b.indexOf(0x63); i !== -1 && i + 13 <= b.length; i = b.indexOf(0x63, i + 1)) {
+            if (fourcc(b, i) !== 'chpl') continue;
+            let pos = i + 8 + (b[i + 4] === 1 ? 4 : 0);
+            const n = b[pos++], out = [], dec = new TextDecoder();
+            for (let k = 0; k < n && pos + 9 <= b.length; k++) {
+                const t = (u32(b, pos) * 4294967296 + u32(b, pos + 4)) / 1e7; pos += 8;
+                const L = b[pos++];
+                out.push({ name: dec.decode(b.subarray(pos, pos + L)).trim() || 'Capítulo ' + (k + 1), time: t });
+                pos += L;
+            }
+            if (out.length) return out;
+        }
+        return null;
+    }
+    // Pista de capítulos de QuickTime (tref/chap): se leen los textos con UN rango pedido al archivo
+    async function mp4TrackChapters(mb, node, total) {
+        const kids = (o, a, e) => { const r = []; let p = a; while (p + 8 <= e) { let sz = u32(o, p), h = 8; const t = fourcc(o, p + 4); if (sz === 1) { sz = u32(o, p + 8) * 4294967296 + u32(o, p + 12); h = 16; } else if (sz === 0) sz = e - p; if (sz < h) break; r.push({ t, a: p + h, e: Math.min(e, p + sz) }); p += sz; } return r; };
+        const get = (list, t) => list.find(x => x.t === t);
+        const moov = get(kids(mb, 0, mb.length), 'moov'); if (!moov) return null;
+        const traks = kids(mb, moov.a, moov.e).filter(x => x.t === 'trak');
+        const idOf = tk => { const h = get(kids(mb, tk.a, tk.e), 'tkhd'); return h ? u32(mb, h.a + (mb[h.a] === 1 ? 20 : 12)) : -1; };
+        let chapId = -1;
+        for (const tk of traks) {
+            const tr = get(kids(mb, tk.a, tk.e), 'tref'); if (!tr) continue;
+            const ch = get(kids(mb, tr.a, tr.e), 'chap'); if (ch && ch.e - ch.a >= 4) { chapId = u32(mb, ch.a); break; }
+        }
+        const ct = traks.find(tk => idOf(tk) === chapId); if (!ct) return null;
+        const mdia = get(kids(mb, ct.a, ct.e), 'mdia'); if (!mdia) return null;
+        const mk = kids(mb, mdia.a, mdia.e), mdhd = get(mk, 'mdhd'), minf = get(mk, 'minf'); if (!mdhd || !minf) return null;
+        const ts = u32(mb, mdhd.a + (mb[mdhd.a] === 1 ? 20 : 12)); if (!ts) return null;
+        const stbl = get(kids(mb, minf.a, minf.e), 'stbl'); if (!stbl) return null;
+        const st = kids(mb, stbl.a, stbl.e), sttsB = get(st, 'stts'), stszB = get(st, 'stsz'), stscB = get(st, 'stsc'), stcoB = get(st, 'stco') || get(st, 'co64');
+        if (!sttsB || !stszB || !stscB || !stcoB) return null;
+        // tiempos de inicio
+        const times = []; { const n = u32(mb, sttsB.a + 4); let p = sttsB.a + 8, t = 0; for (let i = 0; i < n; i++, p += 8) { const c = u32(mb, p), d = u32(mb, p + 4); for (let k = 0; k < c && times.length < 5000; k++) { times.push(t / ts); t += d; } } }
+        // tamaños
+        const fixed = u32(mb, stszB.a + 4), cnt = u32(mb, stszB.a + 8), sizes = [];
+        for (let i = 0; i < cnt && i < 5000; i++) sizes.push(fixed || u32(mb, stszB.a + 12 + i * 4));
+        // posición de cada muestra
+        const is64 = stcoB.t === 'co64', nco = u32(mb, stcoB.a + 4), chunkOff = [];
+        for (let i = 0; i < nco; i++) chunkOff.push(is64 ? u32(mb, stcoB.a + 8 + i * 8) * 4294967296 + u32(mb, stcoB.a + 12 + i * 8) : u32(mb, stcoB.a + 8 + i * 4));
+        const nsc = u32(mb, stscB.a + 4), sc = []; for (let i = 0; i < nsc; i++) sc.push({ first: u32(mb, stscB.a + 8 + i * 12), per: u32(mb, stscB.a + 12 + i * 12) });
+        const offs = []; let si = 0;
+        for (let c = 0; c < chunkOff.length && si < sizes.length; c++) {
+            let per = 0; for (const e of sc) if (e.first <= c + 1) per = e.per;
+            let o = chunkOff[c];
+            for (let k = 0; k < per && si < sizes.length; k++, si++) { offs.push(o); o += sizes[si]; }
+        }
+        const n = Math.min(offs.length, sizes.length, times.length); if (!n) return null;
+        const lo = Math.min(...offs.slice(0, n)), hi = Math.max(...offs.slice(0, n).map((o, i) => o + sizes[i]));
+        if (hi - lo > 8 * 1048576 || hi > total) return null;
+        const buf = new Uint8Array(await (await rangeBlob(node, lo, hi)).arrayBuffer());
+        const out = [];
+        for (let i = 0; i < n; i++) {
+            const o = offs[i] - lo; if (o + 2 > buf.length) break;
+            const L = (buf[o] << 8) | buf[o + 1], raw = buf.subarray(o + 2, o + 2 + Math.min(L, sizes[i] - 2));
+            const utf16 = raw.length >= 2 && ((raw[0] === 0xFE && raw[1] === 0xFF) || (raw[0] === 0xFF && raw[1] === 0xFE));
+            const name = new TextDecoder(utf16 ? (raw[0] === 0xFF ? 'utf-16le' : 'utf-16be') : 'utf-8').decode(raw).replace(/\u0000/g, '').trim();
+            out.push({ name: name || 'Capítulo ' + (i + 1), time: times[i] });
+        }
+        return out.length ? out : null;
+    }
+
     // MP3: frames CHAP de la etiqueta ID3v2
     // Duración total: M4A/M4B desde mvhd; MP3 desde la cabecera Xing/Info o, si no, estimada por bitrate constante
     function mp4Duration(b) {
@@ -3969,10 +4055,11 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             if (tagEnd + 8192 > bytes.length) { head = await firstBytes(Math.min(tagEnd + 8192, 25 * 1048576)); bytes = new Uint8Array(await head.arrayBuffer()); }
         }
         D("descargado " + (bytes.length / 1048576).toFixed(1) + " MB del inicio");
-        let blob = head, chapters = { has: null }, duration = null;
+        let blob = head, chapters = { has: null }, duration = null, chapterList = null;
         if (bytes.length > 8 && fourcc(bytes, 4) === 'ftyp') {
             blob = await mp4Assemble(node, bytes, total || bytes.length, D);
-            if (blob) { const mb = new Uint8Array(await blob.arrayBuffer()); chapters = mp4Chapters(mb); duration = mp4Duration(mb); }
+            if (blob) { const mb = new Uint8Array(await blob.arrayBuffer()); chapters = mp4Chapters(mb); duration = mp4Duration(mb);
+                if (chapters.has) { try { chapterList = mp4ChplList(mb) || await mp4TrackChapters(mb, node, total || bytes.length); } catch (e) { D('capítulos: ' + (e && e.message || e)); } } }
         } else {
             chapters = id3Chapters(bytes) || { has: null };
             try { duration = mp3Duration(bytes, total); } catch (e) {}
@@ -3995,7 +4082,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
                 });
             } catch (e) { D("jsmediatags: " + e.message); res(null); }
         });
-        return { cover, chapters, duration, title: meta.title, artist: meta.artist };
+        return { cover, chapters, chapterList, duration, title: meta.title, artist: meta.artist };
     }
 
     // Comparación laxa de títulos para no aceptar resultados que no tienen nada que ver
@@ -4055,6 +4142,17 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             const a = await analyzeOnce(it, false);
             if (a.chapters) { dbPut("settings", { key, value: a.chapters }).catch(() => {}); return a.chapters; }
         } catch (e) { console.warn("Capítulos:", e); }
+        return null;
+    }
+    // Lista completa (nombre + minuto) de los capítulos de un libro de la nube; se guarda para no volver a pedirla
+    async function getStoreChapterList(it) {
+        const key = "storeChapList1:" + ik(it);
+        try { const c = await dbGet("settings", key); if (c && Array.isArray(c.value)) return c.value; } catch (e) {}
+        try {
+            const a = await analyzeOnce(it, false);
+            const list = a && Array.isArray(a.chapterList) ? a.chapterList : (a && a.chapters && a.chapters.has === false ? [] : null);
+            if (list) { dbPut("settings", { key, value: list }).catch(() => {}); return list; }
+        } catch (e) { console.warn("Lista de capítulos:", e); }
         return null;
     }
     async function getStoreDuration(it) {
