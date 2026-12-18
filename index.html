@@ -3127,7 +3127,10 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
                 if (u) { storeList = [{ id: 's0', name: 'Tienda 1', url: u }]; await saveStoreList(); }
             }
             renderStoreList();
-            if (storeList.length) loadStore();
+            if (storeList.length) {
+                if (await restoreStoreSnapshot()) { document.getElementById('store-status').textContent = 'Actualizando desde Telegram...'; renderStore().then(fillFakeCovers).catch(() => {}); }
+                loadStore();
+            }
             else document.getElementById('store-status').textContent = "Toca el icono de enlace para añadir tu catálogo.";
         } catch (err) {}
     }
@@ -3136,6 +3139,62 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 
     const IMG_EXT = /\.(jpe?g|png|webp)$/i;
     let storeItems = [], storeShown = false;
+
+    // ── Tienda guardada: al arrancar se pinta al instante la última tienda real (como la dejaste) mientras Telegram responde ──
+    let storeFake = false, _storeRealOk = null;
+    const storeReady = new Promise(r => { _storeRealOk = r; });
+    const STORE_SNAP_V = 1;
+    const storeIdsNow = () => JSON.stringify(storeList.map(x => x.id + '|' + x.url));
+    async function saveStoreSnapshot() {
+        try {
+            const list = storeItems.filter(it => it.f && !it.f._fake && it.f.msgId != null).map(it => ({
+                f: { name: it.f.name, size: it.f.size, timestamp: it.f.timestamp, msgId: it.f.msgId, tagTitle: it.f.tagTitle, tagAuthor: it.f.tagAuthor },
+                sid: it.sid, t0: it.t0, ser: it.ser, idx: it.idx, sub: it.sub, saga: it.saga, note: it.note, a0: it.a0,
+                chapters: it.chapters || null, ts: it.ts, duration: it.duration || null
+            }));
+            if (!list.length) return;
+            await dbPut('settings', { key: 'storeSnap1', value: { v: STORE_SNAP_V, ids: storeIdsNow(), list, at: Date.now() } });
+        } catch (e) { console.warn('Guardar tienda:', e); }
+    }
+    // Archivo "de mentira": cuando alguien le pide bytes espera a que llegue la tienda real y le pasa la petición
+    function fakeNode(r, key) {
+        return Object.assign({}, r, { _fake: true, download(o) {
+            const st = { h: {}, real: null, dead: false, on(e, f) { this.h[e] = f; return this; }, destroy() { this.dead = true; if (this.real && this.real.destroy) this.real.destroy(); } };
+            Promise.race([storeReady, new Promise((_, j) => setTimeout(() => j(new Error('Telegram aún no ha respondido')), 45000))]).then(() => {
+                if (st.dead) return;
+                const real = storeItems.find(x => ik(x) === key && !x.f._fake);
+                if (!real) throw new Error('El libro ya no está en el catálogo');
+                const d = real.f.download(o); st.real = d;
+                ['data', 'end', 'error', 'progress'].forEach(ev => d.on(ev, (...a) => st.h[ev] && st.h[ev](...a)));
+            }).catch(e => { if (!st.dead && st.h.error) st.h.error(e); });
+            return st;
+        } });
+    }
+    async function restoreStoreSnapshot() {
+        try {
+            const e = await dbGet('settings', 'storeSnap1'), v = e && e.value;
+            if (!v || v.v !== STORE_SNAP_V || !Array.isArray(v.list) || !v.list.length || v.ids !== storeIdsNow()) return false;
+            storeItems = v.list.map(r => ({
+                f: fakeNode(r.f, r.f.name + '|' + (r.f.size || 0)), sid: r.sid, covers: {}, t0: r.t0, ser: r.ser, idx: r.idx, sub: r.sub, saga: r.saga, note: r.note,
+                a0: r.a0, title: '', author: '', cover: null, chapters: r.chapters, ts: r.ts, duration: r.duration || undefined, tried: true, _done: true, _fake: true
+            }));
+            storeFake = true; applyMeta();
+            return true;
+        } catch (e) { return false; }
+    }
+    // Portadas de la tienda guardada: salen de la caché local (nada de red), en paralelo y pintándose según llegan
+    async function fillFakeCovers() {
+        const items = storeItems.slice(); let i = 0;
+        const worker = async () => {
+            while (i < items.length && storeFake) {
+                const it = items[i++], k = ik(it); let u = null;
+                try { const h = await dbGet('settings', 'storeCoverHD1:' + k); if (h && h.value && h.value !== 'none') { u = h.value; it.hd = true; } } catch (e) {}
+                if (!u) { try { const c = await dbGet('settings', 'storeCover6:' + k); if (c && c.value && c.value !== 'none') u = c.value; } catch (e) {} }
+                if (u && storeFake) { it.cover = u; (it._cards || []).forEach(c => { if (c.isConnected) { paintColor(it, c); paintCardImg(c.firstChild, it); } }); }
+            }
+        };
+        await Promise.all([worker(), worker(), worker(), worker()]);
+    }
     function storeCollect(node, out, imgs, ctx) {
         (node.children || []).forEach(c => {
             const n = c.name || "";
@@ -3248,23 +3307,39 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
     async function loadStore() {
         const status = document.getElementById('store-status');
         if (!storeList.length) {
-            storeItems = []; renderStore();
+            storeFake = false; storeItems = []; renderStore();
             status.textContent = "Añade un catálogo."; document.getElementById('st-cfg').style.display = 'flex';
             return;
         }
         if (!window.mega && storeList.some(x => !/^tg:/i.test(x.url))) { status.textContent = "No se pudo cargar megajs (revisa tu conexión)."; return; }
-        status.textContent = "Cargando " + (storeList.length > 1 ? storeList.length + " tiendas" : "tienda") + "...";
+        status.textContent = storeFake ? "Actualizando desde Telegram..." : "Cargando " + (storeList.length > 1 ? storeList.length + " tiendas" : "tienda") + "...";
         const res = await Promise.allSettled(storeList.map(loadOneStore));
         const all = [], errs = []; let noCat = 0;
         res.forEach((r, i) => {
             if (r.status === 'fulfilled') { all.push(...r.value.items); if (!r.value.hasCatalog) noCat++; }
             else { console.error(r.reason); errs.push(storeList[i].name + ": " + ((r.reason && r.reason.message) || r.reason)); }
         });
-        storeItems = all;
+        if (storeFake && !all.length && errs.length) {   // sin conexión con Telegram: se queda la tienda guardada
+            status.textContent = "Sin conexión con Telegram. Mostrando la última tienda guardada.";
+            return;
+        }
+        const old = storeFake ? new Map(storeItems.map(i => [ik(i), i])) : null, byKey = new Map(all.map(i => [ik(i), i]));
+        storeItems = all; storeFake = false;
+        if (old) {
+            all.forEach(it => { const o = old.get(ik(it)); if (!o) return; if (o.cover && !it.cover) it.cover = o.cover; if (o.hd) it.hd = true; if (o.chapters && !it.chapters) it.chapters = o.chapters; if (o.duration && !it.duration) it.duration = o.duration; });
+            // lo que ya se estaba reproduciendo pasa a usar el libro real
+            try {
+                if (typeof streamItems !== 'undefined') streamItems.forEach((v, k) => { const r = byKey.get(k); if (v && v._fake && r) streamItems.set(k, r); });
+                if (typeof currentBookFile !== 'undefined' && currentBookFile && currentBookFile._stream && currentBookFile._stream.it && currentBookFile._stream.it._fake) { const r = byKey.get(ik(currentBookFile._stream.it)); if (r) currentBookFile._stream.it = r; }
+            } catch (e) {}
+        }
         applyMeta();
         status.textContent = errs.length ? errs.join(" · ") : "";
         renderStore();
+        _storeRealOk();
+        if (!errs.length) { saveStoreSnapshot(); setTimeout(saveStoreSnapshot, 40000); }   // la segunda copia recoge capítulos y duraciones calculados entretanto
     }
+    document.addEventListener('visibilitychange', () => { if (document.hidden && !storeFake && storeItems.length) saveStoreSnapshot(); });
 
     const storeOwnedPct = new Map();
     const storeOwnedState = new Map();   // clave del libro -> 'new' | 'doing' | 'done' (solo los que están en la biblioteca)
@@ -4865,6 +4940,7 @@ const _syWait = setInterval(async () => {
     if (typeof db === 'undefined' || !db) return; clearInterval(_syWait);
     try { _sy.on = !!(((await dbGet('settings', 'tgSyncOn')) || {}).value); } catch (e) {}
     try { localStorage.setItem('audiobook_tgsync_on', _sy.on ? '1' : '0'); } catch (e) {}
+    if (_sy.on && !Object.keys(_sy.map).length) { try { const e = await dbGet('settings', 'syncMapSnap1'); if (e && e.value && !_sy.last) _sy.map = e.value; } catch (e) {} }   // lo último que se supo de la nube, hasta que llegue lo nuevo
     syncLabel();
     if (_sy.on) syncPull();
 }, 40);
@@ -4905,6 +4981,7 @@ async function syncFetchRaw(c) {
     const map = {}; msgs.forEach(x => syncParse(x.message, map));
     _sy.ids = msgs.map(x => ({ id: x.id, text: x.message })).sort((a, b) => a.id - b.id);
     _sy.map = map; _sy.last = Date.now();
+    dbPut('settings', { key: 'syncMapSnap1', value: map }).catch(() => {});   // para pintar "En escucha" al instante en el próximo arranque
 }
 async function tgSyncGet(name, maxAge) {
     if (!_sy.on) return null;
@@ -5078,7 +5155,7 @@ audio.addEventListener('pause', () => { if (_sy.on && Object.keys(_sy.dirty).len
     const t0 = Date.now();
     const poll = setInterval(() => {
         if (Date.now() - t0 > 120000) return clearInterval(poll);
-        if (typeof storeItems === 'undefined' || !storeItems.length || typeof db === 'undefined' || !db) return;
+        if (typeof storeItems === 'undefined' || !storeItems.length || storeFake || typeof db === 'undefined' || !db) return;
         if (_sy.on && !_sy.last && Date.now() - t0 < 20000) return;
         clearInterval(poll); setTimeout(prewarmRecent, 800);
     }, 1000);

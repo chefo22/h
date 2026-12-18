@@ -1,7 +1,9 @@
 // Service worker de Audiobook Pro: permite abrir y usar la app sin conexión.
 // Colócalo en la MISMA carpeta que index.html (y sírvelo por HTTPS).
-const CACHE = 'audiobook-v5';
-const PAGE = ['./', './index.html'];
+const CACHE = 'audiobook-v6';
+// La página y la librería de Telegram (GramJS): guardadas para arrancar rápido y también sin conexión
+const LIB_TG = './vendor/telegram.js';
+const PAGE = ['./', './index.html', LIB_TG];
 // Librerías y fuentes externas que la app necesita para arrancar
 const EXTERNAL = [
   'https://cdn.jsdelivr.net/npm/megajs@1/dist/main.browser-umd.js',
@@ -50,14 +52,32 @@ self.addEventListener('fetch', e => {
   // Escuchar mientras se descarga: los trozos de audio los entrega la propia página
   if (url.origin === self.location.origin && url.pathname.includes('/_stream/')) { e.respondWith(stream(e, url)); return; }
 
-  // La página: con conexión se pide a la red (siempre la última versión); sin ella, la guardada
+  // La librería de Telegram: primero lo guardado (arranque rápido y sin conexión), y se actualiza en segundo plano
+  if (url.origin === self.location.origin && url.pathname.endsWith('/vendor/telegram.js')) {
+    e.respondWith(caches.match(req).then(hit => {
+      const net = fetch(req).then(r => {
+        if (r && r.ok) { const cp = r.clone(); caches.open(CACHE).then(c => c.put(req, cp)).catch(() => {}); }
+        return r;
+      }).catch(() => hit);
+      if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
+      return net;
+    }));
+    return;
+  }
+
+  // La página: con buena conexión se pide a la red (siempre la última versión). Si la red tarda más de 2,5 s o falla,
+  // se abre al instante la guardada y la nueva queda lista para el siguiente arranque
   if (req.mode === 'navigate') {
-    e.respondWith(
-      fetch(req).then(r => {
+    e.respondWith((async () => {
+      const net = fetch(req).then(r => {
         if (r && r.ok) { const cp = r.clone(); caches.open(CACHE).then(c => c.put('./index.html', cp)).catch(() => {}); }
         return r;
-      }).catch(() => caches.match('./index.html').then(r => r || caches.match('./')))
-    );
+      });
+      e.waitUntil(net.catch(() => {}));
+      const hit = (await caches.match('./index.html')) || (await caches.match('./'));
+      if (!hit) return net;
+      return Promise.race([net.catch(() => hit), new Promise(res => setTimeout(() => res(hit), 2500))]);
+    })());
     return;
   }
 
