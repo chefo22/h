@@ -3143,13 +3143,13 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
     // ── Tienda guardada: al arrancar se pinta al instante la última tienda real (como la dejaste) mientras Telegram responde ──
     let storeFake = false, _storeRealOk = null;
     const storeReady = new Promise(r => { _storeRealOk = r; });
-    const STORE_SNAP_V = 1;
+    const STORE_SNAP_V = 2;   // sube al cambiar los campos guardados: descarta la instantánea antigua
     const storeIdsNow = () => JSON.stringify(storeList.map(x => x.id + '|' + x.url));
     async function saveStoreSnapshot() {
         try {
             const list = storeItems.filter(it => it.f && !it.f._fake && it.f.msgId != null).map(it => ({
                 f: { name: it.f.name, size: it.f.size, timestamp: it.f.timestamp, msgId: it.f.msgId, tagTitle: it.f.tagTitle, tagAuthor: it.f.tagAuthor },
-                sid: it.sid, t0: it.t0, ser: it.ser, idx: it.idx, sub: it.sub, saga: it.saga, note: it.note, a0: it.a0,
+                sid: it.sid, t0: it.t0, fn: it.fn || null, ser: it.ser, idx: it.idx, sub: it.sub, saga: it.saga, note: it.note, a0: it.a0,
                 chapters: it.chapters || null, ts: it.ts, duration: it.duration || null
             }));
             if (!list.length) return;
@@ -3175,7 +3175,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             const e = await dbGet('settings', 'storeSnap1'), v = e && e.value;
             if (!v || v.v !== STORE_SNAP_V || !Array.isArray(v.list) || !v.list.length || v.ids !== storeIdsNow()) return false;
             storeItems = v.list.map(r => ({
-                f: fakeNode(r.f, r.f.name + '|' + (r.f.size || 0)), sid: r.sid, covers: {}, t0: r.t0, ser: r.ser, idx: r.idx, sub: r.sub, saga: r.saga, note: r.note,
+                f: fakeNode(r.f, r.f.name + '|' + (r.f.size || 0)), sid: r.sid, covers: {}, t0: r.t0, fn: r.fn || null, ser: r.ser, idx: r.idx, sub: r.sub, saga: r.saga, note: r.note,
                 a0: r.a0, title: '', author: '', cover: null, chapters: r.chapters, ts: r.ts, duration: r.duration || undefined, tried: true, _done: true, _fake: true
             }));
             storeFake = true; applyMeta();
@@ -3301,7 +3301,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             const pn = parseNum(t0); if (pn) { t0 = pn.rest; if (ser == null) { ser = pn.ser; idx = pn.idx; sub = pn.sub; } }
             if (saga && t0.toLowerCase().startsWith(saga.toLowerCase() + ' - ')) t0 = t0.slice(saga.length + 3).trim();
             { const u = unNote(t0); t0 = u.t; if (!note && u.note) note = u.note; }
-            return { f, sid: s.id, covers: imgs, t0, ser, idx, sub, saga, note, a0: c.a || f.tagAuthor || m.author, title: '', author: '', cover: c.cv || null, chapters: c.ch || null, ts: f.timestamp || 0, tried: !!ctx.cat, _done: !!ctx.cat };
+            return { f, sid: s.id, covers: imgs, t0, fn: m.fn || null, ser, idx, sub, saga, note, a0: c.a || f.tagAuthor || m.author, title: '', author: '', cover: c.cv || null, chapters: c.ch || null, ts: f.timestamp || 0, tried: !!ctx.cat, _done: !!ctx.cat };
         });
         return { items, hasCatalog: !!ctx.cat };
     }
@@ -3431,10 +3431,10 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         const sp = clean.split(/\s+-\s+/).map(x => x.trim()).filter(Boolean);
         if (storeSwap && sp.length >= 3) {
             const ps = parseNum(sp[1]);
-            if (ps) { const u = unNote(sp.slice(2).join(" - ")); return { title: u.t, note: u.note, author: sp[0], ser: ps.ser, idx: ps.idx, sub: ps.sub, saga: ps.rest }; }
+            if (ps) { const u = unNote(sp.slice(2).join(" - ")); return { title: u.t, fn: u.t, note: u.note, author: sp[0], ser: ps.ser, idx: ps.idx, sub: ps.sub, saga: ps.rest }; }
         }
         const pn = parseNum(title);
-        if (pn) { const u = unNote(pn.rest); return { title: u.t, note: u.note, author, ser: pn.ser, idx: pn.idx, sub: pn.sub, saga: null }; }
+        if (pn) { const u = unNote(pn.rest); return { title: u.t, fn: u.t, note: u.note, author, ser: pn.ser, idx: pn.idx, sub: pn.sub, saga: null }; }
         const u = unNote(title);
         return { title: u.t, note: u.note, author, ser: null, idx: null, sub: null, saga: null };
     }
@@ -3676,7 +3676,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         const serName = list => {
             const ord = list.slice().sort((a, b) => (a.idx - b.idx) || ((a.sub || 0) - (b.sub || 0)));
             const named = ord.find(i => i.saga); if (named) return named.saga;   // saga indicada en el nombre del archivo
-            const toks = ord.map(i => noPar(i.title).split(' '));
+            const toks = ord.map(i => noPar((i.fn || i.title).replace(/^saga\s+/i, '')).split(' '));   // del nombre de archivo ("1.1 Saga Blackwater La riada"), no del título del tag
             // prefijo de palabras común a todos los títulos ("El señor de los Anillos - La Comunidad…", "… - Las Dos Torres" → "El señor de los Anillos")
             let k = 0;
             while (k < toks[0].length && toks.every(t => t[k] && normT(t[k]) === normT(toks[0][k]))) k++;
