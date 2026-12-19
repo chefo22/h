@@ -790,6 +790,7 @@
         </div>
         <input id="st-q" placeholder="Buscar en la tienda" oninput="renderStore()">
         <div id="store-status"></div>
+        <div style="font-size:.6rem;opacity:.35;text-align:center;padding:2px 0">versión sagas-v3</div>
         <div id="library-list">
             <div style="grid-column: 1 / -1; padding: 60px 20px; color: #444; display: flex; flex-direction: column; align-items: center; gap: 20px; width: 100%;">
                 <i class="material-icons" style="font-size: 48px; opacity: 0.1; animation: pulse 2s infinite;">auto_stories</i>
@@ -3282,10 +3283,10 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             // las portadas de un catálogo solo se aceptan si es de la versión nueva (hecho únicamente con portadas incrustadas)
             const c = (catalog.__v === 2 && catalog[f.name + '|' + (f.size || 0)]) ? c0 : { ...c0, cv: null };
             // el título y el autor que muestra Telegram mandan; el nombre del archivo queda de respaldo
-            let t0 = c.t || f.tagTitle || m.title, ser = m.ser, idx = m.idx, sub = m.sub; let saga = m.saga; let note = m.note;
+            let t0 = c.t || f.tagTitle || m.title, ser = m.ser, idx = m.idx, sub = m.sub, fn = m.fn || null; let saga = m.saga; let note = m.note;
             // nombres que llegan sin puntos ni guiones ("Autor_1_7_Título_ADB"): se recuperan el número y la editorial
             { const raw = f.name.replace(/\.[^/.]+$/, '').replace(/_/g, ' ').replace(/\s*\(?\b\d\)?\s*$/, '').trim();
-              if (ser == null) { const x = /(?:^|\s)(\d{1,2})[ .](\d{1,2})(?=\s)/.exec(raw); if (x) { ser = +x[1]; idx = +x[2]; } }
+              if (ser == null) { const x = /(?:^|\s)(\d{1,2})[ .](\d{1,2})(?=\s)/.exec(raw); if (x) { ser = +x[1]; idx = +x[2]; if (!fn) { fn = unNote(raw.slice(x.index + x[0].length).trim()).t || null; } } }   // fn: texto tras el número ("Blackwater La riada"), también con guiones raros (–) o sin guiones
               if (!note || /^\d+$/.test(note)) { const code = raw.split(/[\s()\-]+/).filter(Boolean).pop(); if (code && PUBLISHERS[code.toUpperCase()]) note = code.toUpperCase(); } }
             // "Autor - Saga X.Y Título (COD)": X = número del libro dentro de la saga
             { const x = /^(.*?)\s(\d{1,2})[ .](\d{1,2})\s+\S/.exec(f.name.replace(/\.[^/.]+$/, '').replace(/_/g, ' '));
@@ -3301,7 +3302,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             const pn = parseNum(t0); if (pn) { t0 = pn.rest; if (ser == null) { ser = pn.ser; idx = pn.idx; sub = pn.sub; } }
             if (saga && t0.toLowerCase().startsWith(saga.toLowerCase() + ' - ')) t0 = t0.slice(saga.length + 3).trim();
             { const u = unNote(t0); t0 = u.t; if (!note && u.note) note = u.note; }
-            return { f, sid: s.id, covers: imgs, t0, fn: m.fn || null, ser, idx, sub, saga, note, a0: c.a || f.tagAuthor || m.author, title: '', author: '', cover: c.cv || null, chapters: c.ch || null, ts: f.timestamp || 0, tried: !!ctx.cat, _done: !!ctx.cat };
+            return { f, sid: s.id, covers: imgs, t0, fn, ser, idx, sub, saga, note, a0: c.a || f.tagAuthor || m.author, title: '', author: '', cover: c.cv || null, chapters: c.ch || null, ts: f.timestamp || 0, tried: !!ctx.cat, _done: !!ctx.cat };
         });
         return { items, hasCatalog: !!ctx.cat };
     }
