@@ -790,7 +790,6 @@
         </div>
         <input id="st-q" placeholder="Buscar en la tienda" oninput="renderStore()">
         <div id="store-status"></div>
-        <div style="font-size:.6rem;opacity:.35;text-align:center;padding:2px 0">versión sagas-v3</div>
         <div id="library-list">
             <div style="grid-column: 1 / -1; padding: 60px 20px; color: #444; display: flex; flex-direction: column; align-items: center; gap: 20px; width: 100%;">
                 <i class="material-icons" style="font-size: 48px; opacity: 0.1; animation: pulse 2s infinite;">auto_stories</i>
@@ -1857,8 +1856,6 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
     function renderLibrary() {
         const list = document.getElementById('library-list');
         if (!list) return;
-        list.innerHTML = "";
-
         const transaction = db.transaction(["books"], "readonly");
         const store = transaction.objectStore("books");
         const books = [];
@@ -1882,7 +1879,9 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
                 const others = books.filter(b => !isListening(b));
                 const ordered = listening.concat(others);
                 let lastGroup = null;
-                setTimeout(renderRemote, 0);
+                // Las tarjetas que no han cambiado se reutilizan (sin parpadeo)
+                const previas = new Map([...list.querySelectorAll('.item-reorderable')].map(c => [c.dataset.id, c]));
+                list.innerHTML = "";
                 ordered.forEach(bookData => {
                     const bookName = bookData.name;
                     const inListening = listening.indexOf(bookData) !== -1;
@@ -1915,6 +1914,14 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
                     
                     const progTime = getProgressTime(bookName);
                     const dotState = bookState(finKey(bookData), progTime, durOf(bookData));
+                    const sig = JSON.stringify([groupId, mTitle, mArtist, mCover ? mCover.length + mCover.slice(-48) : '', dotState, progTime > 0, bookData.data && bookData.data.size]);
+                    const previa = previas.get(bookName);
+                    if (previa && previa._sig === sig) {
+                        if (inListening) setCardProgress(previa, progTime, m ? m.duration : null);
+                        list.appendChild(previa);
+                        return;
+                    }
+                    card._sig = sig;
                     const cleanName = bookName.replace(/\.[^/.]+$/, "").toUpperCase();
                     let tPart = cleanName, aPart = "";
                     if (cleanName.includes("-")) { const r = splitAT(cleanName); tPart = r[0]; aPart = r[1]; }                    const checkScroll = (txt) => needsScroll(txt) ? 'active-scroll' : '';                    const spacer = "&nbsp;".repeat(10);
@@ -2070,6 +2077,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
                     emptyHint.textContent = "BIBLIOTECA VACÍA";
                     list.appendChild(emptyHint);
                 }
+                renderRemote(new Set(books.map(b => b.name)));   // en el mismo instante, sin hueco
                 if (typeof storeDlRestore === 'function') storeDlRestore();
             }
         };
@@ -3307,7 +3315,39 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         return { items, hasCatalog: !!ctx.cat };
     }
 
-    async function loadStore() {
+    // Rellena carátulas, capítulos y duración desde la caché del dispositivo, de una sola vez
+    function hydrateFromCache(items) {
+        return new Promise(done => {
+            try {
+                const tx = db.transaction(['settings'], 'readonly'), st = tx.objectStore('settings');
+                items.forEach(it => {
+                    const k = ik(it), get = (p, fn) => { st.get(p + k).onsuccess = e => { const v = e.target.result && e.target.result.value; if (v) fn(v); }; };
+                    let hd = null, mini = null;
+                    get('storeCoverHD1:', v => { hd = v; });
+                    get('storeCover6:', v => { mini = v; });
+                    get('storeChap2:', v => { it.chapters = it.chapters || v; });
+                    get('storeDur1:', v => { it.duration = it.duration || v; });
+                    st.get('storeDur1:' + k).addEventListener('success', () => {   // última petición del libro
+                        if (hd) it.hd = true;
+                        const u = hd && hd !== 'none' ? hd : (mini && mini !== 'none' ? mini : null);
+                        if (u) { it.cover = u; it._done = true; if (it.f.thumb || it.chapters) it.tried = true; }
+                    });
+                });
+                tx.oncomplete = tx.onerror = tx.onabort = () => done();
+            } catch (e) { done(); }
+        });
+    }
+
+    let _loadingStore = null, _loadingIds = '';
+    function loadStore() {
+        const ids = storeIdsNow();
+        if (_loadingStore && _loadingIds === ids) return _loadingStore;   // no descargar dos veces a la vez
+        _loadingIds = ids;
+        const p = _loadingStore = loadStoreRaw().finally(() => { if (_loadingStore === p) _loadingStore = null; });
+        return p;
+    }
+
+    async function loadStoreRaw() {
         const status = document.getElementById('store-status');
         if (!storeList.length) {
             storeFake = false; storeItems = []; renderStore();
@@ -3326,6 +3366,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             status.textContent = "Sin conexión con Telegram. Mostrando la última tienda guardada.";
             return;
         }
+        await hydrateFromCache(all);
         const old = storeFake ? new Map(storeItems.map(i => [ik(i), i])) : null, byKey = new Map(all.map(i => [ik(i), i]));
         storeItems = all; storeFake = false;
         if (old) {
@@ -5064,14 +5105,14 @@ async function syncPull() {
 }
 // Libros empezados que no están descargados aquí: tarjetas iguales que las de la biblioteca
 let remoteStoreAsked = false, remoteGen = 0;
-function renderRemote() {
+const remoteCache = new Map();   // nombre -> tarjeta ya pintada
+function renderRemote(keys) {
     const list = document.getElementById('library-list'); if (!list || !db) return;
     const gen = ++remoteGen;
-    const req = db.transaction(['books'], 'readonly').objectStore('books').getAllKeys();
-    req.onsuccess = () => {
+    const paint = hereKeys => {
         if (gen !== remoteGen) return;
         list.querySelectorAll('.remote-card, .remote-title').forEach(e => e.remove());
-        const here = new Set(req.result), all = new Map();
+        const here = hereKeys, all = new Map();
         progressMem.forEach((t, n) => all.set(n, { n, t, s: progressSaved.get(n) || 0, d: syncDur(n) }));
         Object.values(_sy.map).forEach(v => { const l = all.get(v.n); if (!l || v.s > l.s) all.set(v.n, v); else if (!l.d) l.d = v.d; });
         const items = [...all.values()].filter(v => !here.has(v.n) && v.t >= 2 && !isFinished(v.t, v.d)).sort((a, b) => b.s - a.s);
@@ -5087,8 +5128,18 @@ function renderRemote() {
             if (!rest && list.querySelector('.item-reorderable')) { const o = document.createElement('div'); o.className = 'lib-group-title remote-title'; o.textContent = 'Por empezar'; list.insertBefore(o, h.nextSibling); }
         }
         const before = [...list.querySelectorAll('.lib-group-title')].find(e => e.textContent === 'Por empezar') || null;
-        items.forEach(v => list.insertBefore(remoteCard(v), before));
+        items.forEach(v => {
+            const it = storeItems.find(x => x.f.name === v.n);
+            const sig = it ? [it.title, it.author].join('|') : '';
+            let card = remoteCache.get(v.n);
+            if (!card || (it && card._sig !== sig)) { card = remoteCard(v); card._sig = sig; remoteCache.set(v.n, card); }
+            else setCardProgress(card, v.t, v.d || null);
+            list.insertBefore(card, before);
+        });
     };
+    if (keys instanceof Set) return paint(keys);
+    const req = db.transaction(['books'], 'readonly').objectStore('books').getAllKeys();
+    req.onsuccess = () => paint(new Set(req.result));
 }
 function remoteCard(v) {
     const it = storeItems.find(x => x.f.name === v.n);
@@ -5100,10 +5151,21 @@ function remoteCard(v) {
     const th = card.firstChild, lb = card.children[1];
     lb.append(stLine(title.toUpperCase(), false), stLine(author.toUpperCase(), true));
     paintCardImg(th, it || {}, true);
-    if (it) {
-        if (it.cover) paintColor(it, card);
-        else getStoreCover(it).then(u => { if (!u) return; it.cover = u; if (!card.isConnected) return; const ph = th.querySelector('.st-ph'); if (ph) ph.remove(); paintCardImg(th, it, true); paintColor(it, card); });
-    }
+    const key = 'nameMeta:' + v.n;
+    const show = src => { const ph = th.querySelector('.st-ph'); if (ph) ph.remove(); paintCardImg(th, src, true); paintColor(src, card); };
+    const remember = () => dbPut('settings', { key, value: { title, author, cover: it.cover } }).catch(() => {});
+    if (it && it.cover) { paintColor(it, card); remember(); }
+    else dbGet('settings', key).catch(() => null).then(async e => {
+        const saved = e && e.value;
+        if (saved && saved.cover) {
+            if (it) it.cover = saved.cover;
+            else lb.replaceChildren(stLine((saved.title || title).toUpperCase(), false), stLine((saved.author || author).toUpperCase(), true));
+            show(it || { f: { name: v.n }, cover: saved.cover });
+        } else if (it) {
+            const u = await getStoreCover(it); if (!u) return;
+            it.cover = u; remember(); show(it);
+        }
+    });
     th.insertAdjacentHTML('beforeend', '<div class="status-dot s-doing"></div><div class="cloud-tag" title="En la nube"><i class="material-icons">cloud_queue</i></div>');
     setCardProgress(card, v.t, v.d || null);
     th.appendChild(resetButton(v.n, it ? ik(it) : null));
@@ -5115,6 +5177,7 @@ function remoteCard(v) {
     ['touchend', 'touchmove', 'touchcancel', 'mouseup'].forEach(e => th.addEventListener(e, end, { passive: true }));
     th.addEventListener('contextmenu', e => e.preventDefault());
     th.onclick = () => {
+        const it = storeItems.find(x => x.f.name === v.n);   // la versión actual del libro
         if (reorderMode) { reorderMode = false; list.classList.remove('reorder-mode'); return; }
         if (!it) { alert('Este libro no está descargado aquí y no aparece en la tienda cargada.'); return; }
         // un libro ya empezado se abre directo en el reproductor (en streaming, desde donde lo dejaste), sin pasar por la ficha
