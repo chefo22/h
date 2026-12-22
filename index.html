@@ -1852,7 +1852,27 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         getBookMeta(file)
             .then(m => doSave({ title: m.title, artist: m.artist, cover: m.cover }))
             .catch(() => doSave({}));
-    }    function displayLibrary() { Promise.all([loadAllMeta(), loadAllProgress(), loadFinished()]).then(renderLibrary); }
+    }    const canon = new Map(); let canonP = null, canonT = null;
+    function loadCanon() {
+        if (!db) return Promise.resolve();
+        return canonP || (canonP = new Promise(done => {
+            const r = db.transaction(['settings']).objectStore('settings').openCursor(IDBKeyRange.bound('nameMeta:', 'nameMeta:\uffff'));
+            r.onsuccess = () => { const c = r.result; if (!c) return done(); canon.set(c.key.slice(9), c.value.value); c.continue(); };
+            r.onerror = () => done();
+        }));
+    }
+    // q: 1 = miniatura, 2 = carátula incrustada. Solo se cambia por una mejor.
+    function setCanon(name, data, q) {
+        const old = canon.get(name) || {}, e = Object.assign({}, old);
+        if (data.title) e.title = data.title;
+        if (data.author) e.author = data.author;
+        if (data.cover && data.cover !== 'none' && (!e.cover || q > (e.q || 0))) { e.cover = data.cover; e.q = q; }
+        if (e.title === old.title && e.author === old.author && e.cover === old.cover) return e;
+        canon.set(name, e); dbPut('settings', { key: 'nameMeta:' + name, value: e }).catch(() => {});
+        clearTimeout(canonT); canonT = setTimeout(displayLibrary, 600);
+        return e;
+    }
+    function displayLibrary() { Promise.all([loadCanon(), loadAllMeta(), loadAllProgress(), loadFinished()]).then(renderLibrary); }
     function renderLibrary() {
         const list = document.getElementById('library-list');
         if (!list) return;
@@ -1904,9 +1924,11 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
                             dbPut('metaCache', m).catch(() => {});
                         }
                     }
-                    const mTitle = m ? m.title : bookData.metaTitle;
-                    const mArtist = m ? m.artist : bookData.metaArtist;
-                    const mCover = m ? m.cover : bookData.metaCover;
+                    const c = canon.get(bookData.origName || bookName) || {};
+                    const mTitle = c.title || (m ? m.title : bookData.metaTitle);
+                    const mArtist = c.author || (m ? m.artist : bookData.metaArtist);
+                    const mCover = c.cover || (m ? m.cover : bookData.metaCover);
+                    if (!c.cover && mCover && mCover.startsWith('data:')) setCanon(bookData.origName || bookName, { title: mTitle, author: mArtist, cover: mCover }, 2);
                     const card = document.createElement('div');                    card.className = 'book-card item-reorderable';
                     card.draggable = true;
                     card.dataset.id = bookName;
@@ -2129,6 +2151,8 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         };
     }    // Aplica al reproductor la metadata (desde caché) de un archivo
     function applyPlayerMeta(meta, file) {
+        const same = canon.get(file.name);
+        if (same) meta = Object.assign({}, meta, { title: same.title || meta.title, artist: same.author || meta.artist, cover: same.cover || meta.cover });
         const authorEl = document.getElementById('author');
         const img = document.getElementById('cover-art');
         const miniThumb = document.getElementById('mini-player-thumb');
@@ -2193,6 +2217,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
     function paintStreamCover(file) {
         const s = file._stream; if (!s) return;
         const img = document.getElementById('cover-art'), miniThumb = document.getElementById('mini-player-thumb');
+        const same = canon.get(currentFileName); if (same && same.cover) s.cover = same.cover;
         const art = s.cover || generateRandomWaves();
         // quita el desenfoque/oscurecido de la transición (en archivos locales lo hace applyPlayerMeta)
         const reveal = () => { img.style.filter = 'blur(0px)'; img.style.transform = 'scale(1) translateY(0)'; };
@@ -3188,6 +3213,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
                 a0: r.a0, title: '', author: '', cover: null, chapters: r.chapters, ts: r.ts, duration: r.duration || undefined, tried: true, _done: true, _fake: true
             }));
             storeFake = true; applyMeta();
+            await loadCanon(); await hydrateFromCache(storeItems);
             return true;
         } catch (e) { return false; }
     }
@@ -3330,7 +3356,9 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
                     st.get('storeDur1:' + k).addEventListener('success', () => {   // última petición del libro
                         if (hd) it.hd = true;
                         const u = hd && hd !== 'none' ? hd : (mini && mini !== 'none' ? mini : null);
-                        if (u) { it.cover = u; it._done = true; if (it.f.thumb || it.chapters) it.tried = true; }
+                        const c = canon.get(it.f.name) || {}, best = c.cover || u;
+                        if (u) setCanon(it.f.name, { cover: u }, hd === u ? 2 : 1);
+                        if (best) { it.cover = best; it._done = true; if (it.f.thumb || it.chapters) it.tried = true; }
                     });
                 });
                 tx.oncomplete = tx.onerror = tx.onabort = () => done();
@@ -3367,17 +3395,15 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             return;
         }
         await hydrateFromCache(all);
-        const old = storeFake ? new Map(storeItems.map(i => [ik(i), i])) : null, byKey = new Map(all.map(i => [ik(i), i]));
-        storeItems = all; storeFake = false;
-        if (old) {
-            all.forEach(it => { const o = old.get(ik(it)); if (!o) return; if (o.cover && !it.cover) it.cover = o.cover; if (o.hd) it.hd = true; if (o.chapters && !it.chapters) it.chapters = o.chapters; if (o.duration && !it.duration) it.duration = o.duration; });
-            // lo que ya se estaba reproduciendo pasa a usar el libro real
-            try {
-                if (typeof streamItems !== 'undefined') streamItems.forEach((v, k) => { const r = byKey.get(k); if (v && v._fake && r) streamItems.set(k, r); });
-                if (typeof currentBookFile !== 'undefined' && currentBookFile && currentBookFile._stream && currentBookFile._stream.it && currentBookFile._stream.it._fake) { const r = byKey.get(ik(currentBookFile._stream.it)); if (r) currentBookFile._stream.it = r; }
-            } catch (e) {}
-        }
+        await loadCanon();
+        const prev = new Map(storeItems.map(i => [ik(i), i]));
+        storeItems = all.map(n => {
+            const o = prev.get(ik(n)); if (!o) return n;
+            return Object.assign(o, n, { cover: o.cover || n.cover, hd: o.hd, chapters: n.chapters || o.chapters, duration: n.duration || o.duration, tried: o.cover ? true : n.tried, _done: o.cover ? true : n._done, _fake: false });
+        });
+        storeFake = false;
         applyMeta();
+        storeItems.forEach(i => setCanon(i.f.name, { title: i.title, author: i.author }));
         status.textContent = errs.length ? errs.join(" · ") : "";
         renderStore();
         _storeRealOk();
@@ -3609,10 +3635,11 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         const worker = async () => {
             let it;
             while ((it = queue.shift())) {
+                while (window._viewing) await new Promise(r => setTimeout(r, 500));
                 if (it.cover) continue;
                 const u = await getStoreCover(it); if (!u) continue;
                 if (it.hd) continue;
-                it.cover = u; it.tried = true; it._done = true;
+                it.cover = setCanon(it.f.name, { cover: u }, 1).cover; it.tried = true; it._done = true;
                 (it._cards || []).forEach(c => { if (c.isConnected) { paintColor(it, c); paintCardImg(c.firstChild, it); } });
             }
         };
@@ -3621,7 +3648,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 
     // ── Carátula buena (la incrustada en el archivo), después de las miniaturas ──
     function useHdCover(it, u) {
-        it.cover = u; it.hd = true; it.tried = true; it._done = true;
+        it.cover = u = setCanon(it.f.name, { cover: u }, 2).cover; it.hd = true; it.tried = true; it._done = true;
         (it._cards || []).forEach(c => { if (c.isConnected) { paintColor(it, c); paintCardImg(c.firstChild, it); } });   // portada nueva: el color se recalcula
         if (currentBookFile && currentBookFile._stream && currentBookFile._stream.it === it) { currentBookFile._stream.cover = u; paintStreamCover(currentBookFile); }
         const sh = document.getElementById('st-sheet');
@@ -3651,7 +3678,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
                 const it = storeItems.find(i => i.f.thumb && !i.hd && !i._hdFail);
                 if (!it) break;
                 // espera mientras haya miniaturas, portadas en pantalla o libros descargándose
-                if (thumbsRunning || coverActive || storeDl.size) { await new Promise(r => setTimeout(r, 2000)); continue; }
+                if (window._viewing || thumbsRunning || coverActive || storeDl.size) { await new Promise(r => setTimeout(r, 2000)); continue; }
                 await loadHdCover(it);
             }
         } finally { hdRunning = false; }
@@ -3671,7 +3698,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         if (!r) return;
         const [u, ch] = r;
         it.chapters = ch;
-        if (u && !it.hd) it.cover = u;
+        if (u && !it.hd) it.cover = setCanon(it.f.name, { cover: u }, 1).cover;
         it._done = true;
         (it._cards || []).forEach(c => {
             if (!c.isConnected) return;
@@ -3791,6 +3818,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
     }
 
     let storeRenderTok = 0;
+    let _storeSig = '';
     async function renderStore() {
         setTimeout(() => { loadAllThumbs(); loadAllHd(); }, 300);
         setTimeout(() => { if (typeof renderRemote === 'function') renderRemote(); }, 350);
@@ -3803,6 +3831,8 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         // si se sale de pantalla antes de que le toque el turno, se descarta y se reintenta al volver a verse
         // predicción: lo que se ve + las siguientes tarjetas de su fila + las primeras de las filas que están por llegar,
         // así parece que todo estaba cargado sin descargar la tienda entera
+        const sig = JSON.stringify([q, storeList.map(x => x.name), storeItems.map(i => [ik(i), i.title, i.author, i.sid, i.ser, i.idx, i.saga, i.note]), [...storeOwnedState], finishedSet.size]);
+        if (sig === _storeSig && body.children.length) return;
         const prefetch = (c, near) => {
             const it = c._it; if (!it) return;
             if (it.cover) { warmCover(it); return; }
@@ -3821,7 +3851,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             e.target._w = true;
             [...e.target.lastChild.children].slice(0, 8).forEach(c => prefetch(c, true));
         }), { rootMargin: '900px 0px' });
-        body.innerHTML = '';
+        _storeSig = ''; body.innerHTML = '';
         storeItems.forEach(i => { i._cards = new Set(); });
         const sec = document.getElementById('store-section');
         sec.style.display = storeItems.length ? 'block' : 'none';
@@ -3854,7 +3884,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         // dentro de una saga/autor: por número de colección y orden (1.1, 1.2, … 1.10); si faltan números, por título
         const byOrder = (x, y) => (x.idx != null && y.idx != null) ? (cmpEs(x.author, y.author) || (x.ser - y.ser) || (x.idx - y.idx) || ((x.sub || 0) - (y.sub || 0)) || cmpEs(x.title, y.title)) : cmpEs(x.title, y.title);
         const items = storeItems;
-        if (q) { row('Resultados', items.filter(i => (i.title + ' ' + i.author).toLowerCase().includes(q)).sort(byTitle), true); return; }
+        if (q) { row('Resultados', items.filter(i => (i.title + ' ' + i.author).toLowerCase().includes(q)).sort(byTitle), true); _storeSig = sig; return; }
         const used = new Set();
         // Primero los grupos (autor / saga / versiones) de lo que estás escuchando o has escuchado
         let prof = { names: new Map(), authors: new Map() };
@@ -3912,6 +3942,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         if (otherBlock.length) otherBlock = spread(otherBlock, orphans); else sagaBlock = spread(sagaBlock, orphans);
         [...sagaBlock, ...otherBlock].forEach(showEntry);
         row('Más audiolibros', items.filter(i => !used.has(ik(i))).sort(byTitle));
+        _storeSig = sig;
     }
 
     function megaBlob(node) {
@@ -4451,6 +4482,34 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         b.title = b.ariaLabel = done ? 'En tu biblioteca' : idle ? 'Descargar' : t;
         const m = document.getElementById('st-dlmsg'); if (m) m.textContent = (done || idle) ? (done ? 'En tu biblioteca' : '') : t;
     }
+
+    async function viewCover(name, shown) {
+        const o = document.createElement('div');
+        o.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#000e;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px';
+        o.innerHTML = '<img alt="Carátula ampliada" style="width:96vw;height:80vh;object-fit:contain"><div style="color:#aaa;font-size:.8rem">Cargando en alta calidad…</div>';
+        const img = o.firstChild, msg = o.lastChild; img.src = shown; window._viewing = o;
+        o.onclick = () => { o.remove(); if (window._viewing === o) window._viewing = null; };
+        document.body.appendChild(o);
+        try {
+            const key = 'fullCover:' + name;
+            let u = ((await dbGet('settings', key)) || {}).value;
+            if (!u) {
+                const rec = await localBookRecord(name), it = storeItems.find(x => x.f.name === name);
+                if (rec && rec.data) u = (await readTags(rec.data)).cover;
+                else if (it) u = (await analyzeOnce(it, true)).cover;
+                if (u) dbPut('settings', { key, value: u }).catch(() => {});
+            }
+            if (u) img.src = u;
+            msg.textContent = u ? 'Toca para cerrar' : 'No hay una versión de más calidad';
+        } catch (e) { msg.textContent = 'No se pudo descargar. Toca para cerrar.'; }
+        if (window._viewing === o) window._viewing = null;
+    }
+    document.addEventListener('click', e => {
+        const el = e.target.closest && e.target.closest('#cover-art, .st-sheetbox .st-cover'); if (!el) return;
+        if (el.id === 'cover-art') { if (el.src && currentFileName) viewCover(currentFileName, el.src); return; }
+        const m = /url\(["']?(.*?)["']?\)/.exec(el.style.backgroundImage), sh = document.getElementById('st-sheet');
+        if (m && sh._it) viewCover(sh._it.f.name, m[1]);
+    });
 
     function openDetail(it) {
         const sh = document.getElementById('st-sheet'); sh.style.display = 'flex';
@@ -5150,22 +5209,13 @@ function remoteCard(v) {
     card.innerHTML = '<div class="book-thumb" style="position:relative"></div><div class="book-label"></div><div class="book-progress"><div class="bp-track"><div class="bp-fill"></div></div><div class="bp-text"><span class="bp-pct"></span><span class="bp-left"></span></div></div>';
     const th = card.firstChild, lb = card.children[1];
     lb.append(stLine(title.toUpperCase(), false), stLine(author.toUpperCase(), true));
-    paintCardImg(th, it || {}, true);
-    const key = 'nameMeta:' + v.n;
+    paintCardImg(th, canon.has(v.n) && canon.get(v.n).cover ? {} : (it || {}), true);
     const show = src => { const ph = th.querySelector('.st-ph'); if (ph) ph.remove(); paintCardImg(th, src, true); paintColor(src, card); };
-    const remember = () => dbPut('settings', { key, value: { title, author, cover: it.cover } }).catch(() => {});
-    if (it && it.cover) { paintColor(it, card); remember(); }
-    else dbGet('settings', key).catch(() => null).then(async e => {
-        const saved = e && e.value;
-        if (saved && saved.cover) {
-            if (it) it.cover = saved.cover;
-            else lb.replaceChildren(stLine((saved.title || title).toUpperCase(), false), stLine((saved.author || author).toUpperCase(), true));
-            show(it || { f: { name: v.n }, cover: saved.cover });
-        } else if (it) {
-            const u = await getStoreCover(it); if (!u) return;
-            it.cover = u; remember(); show(it);
-        }
-    });
+    const c = canon.get(v.n) || {};
+    if (!it && (c.title || c.author)) lb.replaceChildren(stLine((c.title || title).toUpperCase(), false), stLine((c.author || author).toUpperCase(), true));
+    if (c.cover) { if (it) { it.cover = c.cover; paintColor(it, card); th.querySelectorAll('.st-img').forEach(x => x.remove()); } show(it || { f: { name: v.n }, cover: c.cover }); }
+    else if (it && it.cover) paintColor(it, card);
+    else if (it) getStoreCover(it).then(u => { if (!u) return; it.cover = u; setCanon(v.n, { cover: u }, 1); show(it); });
     th.insertAdjacentHTML('beforeend', '<div class="status-dot s-doing"></div><div class="cloud-tag" title="En la nube"><i class="material-icons">cloud_queue</i></div>');
     setCardProgress(card, v.t, v.d || null);
     th.appendChild(resetButton(v.n, it ? ik(it) : null));
