@@ -923,6 +923,15 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 #st-body.st-anim .st-row h4{animation:stHead .6s cubic-bezier(.2,.7,.2,1) backwards;animation-delay:var(--rd,0s)}
 #st-body.st-anim .st-row .book-card{animation:stRise .7s cubic-bezier(.2,.7,.2,1) backwards;animation-delay:calc(var(--rd,0s) + var(--cd,0s))}
 @media (prefers-reduced-motion:reduce){#st-body.st-anim .st-row h4,#st-body.st-anim .st-row .book-card{animation:none}}
+/* Biblioteca: al abrir la app, cada libro se abre desde el lomo como una tapa, uno tras otro. Solo una vez */
+#library-list:not(.reorder-mode):not(.lib-anim) .book-card{animation:none}
+#library-list.lib-anim .book-card{transform-origin:left center;animation:libOpen .85s cubic-bezier(.22,.9,.3,1) backwards;animation-delay:var(--ld,0s)}
+#library-list.lib-anim .lib-group-title{animation:stHead .6s ease backwards}
+#library-list.lib-anim .book-thumb{position:relative;overflow:hidden}
+#library-list.lib-anim .book-thumb::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 35%,rgba(255,236,200,.35) 50%,transparent 65%);transform:translateX(-120%);animation:libPage .9s ease-out forwards;animation-delay:calc(var(--ld,0s) + .45s)}
+@keyframes libOpen{0%{opacity:0;transform:perspective(700px) rotateY(-80deg)}40%{opacity:1}75%{transform:perspective(700px) rotateY(7deg)}100%{opacity:1;transform:perspective(700px) rotateY(0)}}
+@keyframes libPage{to{transform:translateX(120%)}}
+@media (prefers-reduced-motion:reduce){#library-list.lib-anim .book-card,#library-list.lib-anim .lib-group-title,#library-list.lib-anim .book-thumb::after{animation:none}}
 </style>
     <style>
 #st-cfg{position:fixed;inset:0;z-index:2100;background:#000a;justify-content:flex-end;gap:0;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;max-height:none!important}
@@ -1874,6 +1883,17 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         if (enBiblio) { clearTimeout(canonT); canonT = setTimeout(displayLibrary, 600); }
         return e;
     }
+    (() => {   // la entrada de la biblioteca se activa la primera vez que aparecen libros
+        const list = document.getElementById('library-list'); if (!list) return;
+        const mo = new MutationObserver(() => {
+            const cards = list.querySelectorAll('.book-card'); if (!cards.length) return;
+            mo.disconnect();
+            cards.forEach((c, i) => c.style.setProperty('--ld', Math.min(i, 8) * 0.09 + 's'));
+            list.classList.add('lib-anim');
+            setTimeout(() => list.classList.remove('lib-anim'), 2600);
+        });
+        mo.observe(list, { childList: true });
+    })();
     function displayLibrary() { Promise.all([loadCanon(), loadAllMeta(), loadAllProgress(), loadFinished()]).then(renderLibrary); }
     function renderLibrary() {
         const list = document.getElementById('library-list');
