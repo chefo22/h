@@ -927,8 +927,8 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 #library-list:not(.reorder-mode) .book-card{animation:none}
 @keyframes libOpen{0%{opacity:0;transform:perspective(700px) rotateY(-80deg)}40%{opacity:1}75%{transform:perspective(700px) rotateY(7deg)}100%{opacity:1;transform:perspective(700px) rotateY(0)}}
 @keyframes libPage{to{transform:translateX(120%)}}
-@keyframes dotPop{0%{opacity:0;scale:0}65%{opacity:1;scale:1.35}100%{opacity:1;scale:1}}
-#st-body.st-anim .st-row .book-card :is(.status-dot,.cloud-tag,.reset-btn-mini){animation:dotPop .5s ease-out backwards;animation-delay:calc(var(--rd,0s) + var(--cd,0s) + .85s)}
+@keyframes dotPop{from{opacity:0;scale:0}to{opacity:1;scale:1}}
+#st-body.st-anim .st-row .book-card :is(.status-dot,.cloud-tag,.reset-btn-mini){animation:dotPop .7s cubic-bezier(.25,.8,.3,1) backwards;animation-delay:calc(var(--rd,0s) + var(--cd,0s) + .85s)}
 @media (prefers-reduced-motion:reduce){#st-body.st-anim .st-row .book-card :is(.status-dot,.cloud-tag,.reset-btn-mini){animation:none}}
 #st-body.st-anim .book-thumb:not(.st-skel)::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(105deg,transparent 35%,rgba(255,236,200,.35) 50%,transparent 65%) no-repeat;transform:translateX(-120%);animation:libPage .9s ease-out forwards;animation-delay:calc(var(--rd,0s) + var(--cd,0s) + .45s)}
 #st-body.st-anim .book-thumb{position:relative;overflow:hidden}
@@ -1903,12 +1903,12 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
                 // si la tarjeta se ha vuelto a crear a media entrada, la nueva sigue por donde iba la anterior (círculo incluido)
                 if (!seen.has(id)) seen.set(id, performance.now() + Math.min(n++, 8) * 90);
                 const delay = seen.get(id) - performance.now();
-                if (delay < -1350) return;
+                if (delay < -1600) return;
                 c.style.transformOrigin = 'left center';
                 c.animate([{ opacity: 0, transform: 'perspective(700px) rotateY(-80deg)' }, { opacity: 1, offset: .4 }, { transform: 'perspective(700px) rotateY(7deg)', offset: .75 }, { opacity: 1, transform: 'perspective(700px) rotateY(0deg)' }], { duration: 850, delay, easing: 'cubic-bezier(.22,.9,.3,1)', fill: 'backwards' });
                 const th = c.querySelector('.book-thumb'); if (!th) return;
                 // el círculo (y los demás iconos de la carátula) esperan a que el libro termine de abrirse y aparecen expandiéndose
-                th.querySelectorAll('.status-dot, .cloud-tag, .reset-btn-mini').forEach(d => d.animate([{ opacity: 0, scale: 0 }, { opacity: 1, scale: 1.35, offset: .65 }, { opacity: 1, scale: 1 }], { duration: 500, delay: delay + 850, easing: 'ease-out', fill: 'backwards' }));
+                th.querySelectorAll('.status-dot, .cloud-tag, .reset-btn-mini').forEach(d => d.animate([{ opacity: 0, scale: 0 }, { opacity: 1, scale: 1 }], { duration: 700, delay: delay + 850, easing: 'cubic-bezier(.25,.8,.3,1)', fill: 'backwards' }));
                 const luz = document.createElement('span');
                 luz.style.cssText = 'position:absolute;inset:0;pointer-events:none;border-radius:inherit;overflow:hidden;background:linear-gradient(105deg,transparent 35%,rgba(255,236,200,.35) 50%,transparent 65%) no-repeat;background-position:-300px 0;background-size:100% 100%';
                 th.appendChild(luz);
