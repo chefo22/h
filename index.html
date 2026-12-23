@@ -824,23 +824,35 @@
         if (cargado) return;
         cargado = true;
         if (matchMedia('(prefers-reduced-motion:reduce)').matches) salir();
-        setTimeout(salir, 1600);   // por si la pantalla no está dibujando
+        setTimeout(salir, 2200);   // por si la pantalla no está dibujando
     }
     (function () {
         if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
         const sp = document.getElementById('splash'), anims = new Set();
         const suave = x => x < .5 ? 2 * x * x : 1 - 2 * (1 - x) * (1 - x);
         const DE = [100,40,80,22,46,20,10,30,10,118,46,108,80,112,100,130], A = [68,49,68,32,42,32,42,49,42,69,42,86,68,86,68,69];
-        let t = PAG + 600, sentido = -1, antes = null, pausa = 0;   // empieza cerrado y abriéndose
+        let t = PAG + 600, sentido = -1, antes = null, v = -1.2;   // empieza cerrado y abriéndose
+        let reposo = 0, fluidos = 0;
         function cuadro(ahora) {
             if (fuera) return;
-            const dt = antes === null ? 0 : Math.min(50, ahora - antes); antes = ahora;
+            const real = antes === null ? 16 : ahora - antes; antes = ahora;
+            const dt = Math.min(34, real);   // un tirón nunca se convierte en un salto
+            fluidos = real < 34 ? fluidos + 1 : 0;
             if (cargado) sentido = 1;
-            if (pausa > 0) pausa -= dt * (cargado ? 2 : 1);
-            else t += sentido * dt * (cargado ? 2.2 : 1.2);
-            if (t >= FIN) { t = FIN; if (sentido > 0) { sentido = -1; pausa = 350; } }
-            if (t <= 0) { t = 0; sentido = 1; }
-            sp.getAnimations({ subtree: true }).forEach(a => { if (a.animationName && !anims.has(a)) { a.pause(); anims.add(a); } });
+            const enReposo = (t === 0 && sentido > 0) || (t === FIN && sentido < 0);
+            if (enReposo) {
+                // en libro abierto o micrófono se espera a que el móvil vaya fluido antes de volver a moverse
+                reposo += real; v = 0;
+                if (reposo >= (cargado ? 0 : 250) && (fluidos >= 6 || reposo >= (cargado ? 250 : 900))) { reposo = 0; t += sentido; }
+            } else {
+                v += (sentido * (cargado ? 1.9 : 1.2) - v) * Math.min(1, dt / 120);   // cambios de ritmo y de sentido graduales
+                t += v * dt;
+            }
+            if (t >= FIN) { t = FIN; sentido = -1; }
+            if (sentido < 0 && t <= PAG) { t = 0; sentido = 1; }   // libro abierto: misma imagen, vuelven las páginas
+            if (t < 0) t = 0;
+            if (cargado) sentido = 1;
+            sp.getAnimations({ subtree: true }).forEach(a => { if (a.animationName && a.animationName !== 'respira' && !anims.has(a)) { a.pause(); anims.add(a); } });
             const c = t - PAG;
             // al volver (libro abriéndose) las páginas se quedan quietas
             anims.forEach(a => a.currentTime = a.animationName === 'pasar' ? (sentido > 0 ? t : 0) : Math.max(0, c));
@@ -850,7 +862,7 @@
                 const k = suave(Math.min(1, Math.max(0, (c - 650) / 550))), v = DE.map((n, i) => (n + (A[i] - n) * k).toFixed(1));
                 forma.setAttribute('d', `M${v[0]} ${v[1]}C${v.slice(2, 8)}L${v.slice(8, 10)}C${v.slice(10, 16)}Z`);
             }
-            if (cargado && t === FIN) return void setTimeout(salir, 250);
+            if (cargado && t === FIN) return void setTimeout(salir, 200);
             requestAnimationFrame(cuadro);
         }
         requestAnimationFrame(cuadro);
@@ -1030,7 +1042,8 @@ body.cargando #splash .capa{transform:none;transition:none}
 #splash .titulo{fill:none;stroke:color-mix(in srgb,var(--color-principal) 20%,#d6d3da);stroke-width:5}
 #splash.cerrando .contra{animation:cerrar .6s cubic-bezier(.3,0,.2,1) forwards,ocultar 0s .64s forwards}
 #splash.cerrando .portada{animation:ocultar 0s .64s forwards}
-#splash.cerrando .libro{animation:descentrar .6s cubic-bezier(.3,0,.2,1) forwards}
+#splash.cerrando .libro{animation:descentrar .6s cubic-bezier(.3,0,.2,1) forwards,respira 1.4s ease-in-out infinite alternate}
+@keyframes respira{to{scale:1.035}}
 #splash.adios .libro{animation:descentrar .6s cubic-bezier(.3,0,.2,1) forwards,irse .3s cubic-bezier(.3,0,.8,.15) forwards}
 @keyframes aparecer{from{scale:0;translate:0 40px}}
 @keyframes irse{to{scale:0;translate:0 -30px}}
