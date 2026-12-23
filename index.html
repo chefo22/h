@@ -2218,9 +2218,10 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         const s = file._stream; if (!s) return;
         const img = document.getElementById('cover-art'), miniThumb = document.getElementById('mini-player-thumb');
         const same = canon.get(currentFileName); if (same && same.cover) s.cover = same.cover;
-        const art = s.cover || generateRandomWaves();
+        const art = s.cover || s.waves || (s.waves = generateRandomWaves());
         // quita el desenfoque/oscurecido de la transición (en archivos locales lo hace applyPlayerMeta)
         const reveal = () => { img.style.filter = 'blur(0px)'; img.style.transform = 'scale(1) translateY(0)'; };
+        if (img.getAttribute('src') === art) { reveal(); return; }   // ya está puesta: no se repinta
         img.onload = () => {
             reveal();
             if (!s.cover) return;
@@ -5170,11 +5171,19 @@ function renderRemote(keys) {
     const gen = ++remoteGen;
     const paint = hereKeys => {
         if (gen !== remoteGen) return;
-        list.querySelectorAll('.remote-card, .remote-title').forEach(e => e.remove());
         const here = hereKeys, all = new Map();
         progressMem.forEach((t, n) => all.set(n, { n, t, s: progressSaved.get(n) || 0, d: syncDur(n) }));
         Object.values(_sy.map).forEach(v => { const l = all.get(v.n); if (!l || v.s > l.s) all.set(v.n, v); else if (!l.d) l.d = v.d; });
         const items = [...all.values()].filter(v => !here.has(v.n) && v.t >= 2 && !isFinished(v.t, v.d)).sort((a, b) => b.s - a.s);
+        // si ya está en pantalla lo mismo, solo se actualiza el progreso: no se quita ni se vuelve a poner nada
+        const key = JSON.stringify(items.map(v => { const it = storeItems.find(x => x.f.name === v.n); return [v.n, it ? it.title + '|' + it.author : '']; }));
+        const shown = [...list.querySelectorAll('.remote-card')];
+        if (shown.length === items.length && (!items.length || list._remoteKey === key)) {
+            items.forEach(v => setCardProgress(remoteCache.get(v.n), v.t, v.d || null));
+            return;
+        }
+        list._remoteKey = key;
+        list.querySelectorAll('.remote-card, .remote-title').forEach(e => e.remove());
         if (!items.length) return;
         list.querySelectorAll('.empty-hint').forEach(e => e.remove());   // hay libros en escucha (en streaming): la biblioteca no está "vacía"
         if (!storeItems.length && storeList.length && !remoteStoreAsked) { remoteStoreAsked = true; loadStore(); }   // para tener carátula, título y autor
