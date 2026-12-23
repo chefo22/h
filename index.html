@@ -791,16 +791,19 @@
         <input id="st-q" placeholder="Buscar en la tienda" oninput="renderStore()">
         <div id="store-status"></div>
         <div id="library-list">
-            <div style="grid-column: 1 / -1; padding: 60px 20px; color: #444; display: flex; flex-direction: column; align-items: center; gap: 20px; width: 100%;">
-                <i class="material-icons" style="font-size: 48px; opacity: 0.1; animation: pulse 2s infinite;">auto_stories</i>
-                <small style="font-weight: 700; letter-spacing: 3px; font-size: 0.6rem; opacity: 0.3; text-transform: uppercase;">Organizando Colección</small>
-            </div>
         </div>
         <div id="store-section">
             <div id="st-body"></div>
         </div>
     </div>
 
+    <script>
+    document.body.classList.add('cargando');
+    if (localStorage.getItem('hayTienda')) document.body.classList.add('has-store');
+    const pendiente = new Set(['lib', 'store']);
+    function listo(parte) { pendiente.delete(parte); if (!pendiente.size) document.body.classList.remove('cargando'); }
+    setTimeout(() => document.body.classList.remove('cargando'), 2500);   // por si algo falla, nunca se queda oculta
+    </script>
     <script>
     // Mantener pulsado "BIBLIOTECA" oculta/muestra los botones (añadir, buscar, refrescar, enlace)
     (function () {
@@ -927,6 +930,10 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 #library-list:not(.reorder-mode) .book-card{animation:none}
 @keyframes libOpen{0%{opacity:0;transform:perspective(700px) rotateY(-80deg)}40%{opacity:1}75%{transform:perspective(700px) rotateY(7deg)}100%{opacity:1;transform:perspective(700px) rotateY(0)}}
 @keyframes libPage{to{transform:translateX(120%)}}
+.player-container{transition:opacity .35s ease, max-width .5s cubic-bezier(.4,0,.2,1)}
+body.cargando .player-container{opacity:0}
+body.has-store .player-container:not(.player-active){margin-top:14px;margin-bottom:auto}
+body.has-store #store-status{min-height:1.3em}
 @keyframes dotPop{0%{opacity:0;scale:.2}50%{opacity:1;scale:1.18}72%{scale:.94}87%{scale:1.04}100%{opacity:1;scale:1}}
 #st-body.st-anim .st-row .book-card :is(.status-dot,.cloud-tag,.reset-btn-mini){animation:dotPop 1.1s ease-in-out backwards;animation-delay:calc(var(--rd,0s) + var(--cd,0s) + .85s)}
 @media (prefers-reduced-motion:reduce){#st-body.st-anim .st-row .book-card :is(.status-dot,.cloud-tag,.reset-btn-mini){animation:none}}
@@ -1872,18 +1879,16 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
                 }
             } catch (e) {}
             const r = db.transaction(['settings']).objectStore('settings').openCursor(IDBKeyRange.bound('nameMeta:', 'nameMeta:\uffff'));
-            const buenas = () => {
-                const h = db.transaction(['settings']).objectStore('settings').openCursor(IDBKeyRange.bound('storeCoverHD1:', 'storeCoverHD1:\uffff'));
-                h.onsuccess = () => {
-                    const c = h.result; if (!c) return done();
-                    const name = c.key.slice(14, c.key.lastIndexOf('|')), u = c.value.value;
-                    if (u && u !== 'none') canon.set(name, Object.assign({}, canon.get(name), { cover: u, q: 3 }));
-                    c.continue();
-                };
-                h.onerror = () => done();
-            };
-            r.onsuccess = () => { const c = r.result; if (!c) return buenas(); canon.set(c.key.slice(9), c.value.value); c.continue(); };
-            r.onerror = () => done();
+            const st = db.transaction(['settings']).objectStore('settings');
+            const leer = prefijo => new Promise(ok => {
+                const rango = IDBKeyRange.bound(prefijo, prefijo + '\uffff'), k = st.getAllKeys(rango), v = st.getAll(rango);
+                v.onsuccess = () => ok(k.result.map((key, i) => [key.slice(prefijo.length), v.result[i].value]));
+                v.onerror = () => ok([]);
+            });
+            const [fichas, buenas] = await Promise.all([leer('nameMeta:'), leer('storeCoverHD1:')]);
+            fichas.forEach(([n, v]) => canon.set(n, v));
+            buenas.forEach(([k, u]) => { const n = k.slice(0, k.lastIndexOf('|')); if (u && u !== 'none') canon.set(n, Object.assign({}, canon.get(n), { cover: u, q: 3 })); });
+            done();
         }));
     }
     // q: 1 = miniatura, 2 = carátula incrustada. Solo se cambia por una mejor.
@@ -1905,6 +1910,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         const list = document.getElementById('library-list'); if (!list || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         const seen = new Map(); let n = 0, end = 0;   // libro -> momento en que empieza a abrirse
         const mo = new MutationObserver(() => {
+            if (document.body.classList.contains('cargando')) return;   // los libros se abren cuando ya se ven
             list.querySelectorAll('.book-card').forEach(c => {
                 const t = c.querySelector('.marquee-text'), id = c.dataset.id ? c.dataset.id.replace(/\.[^.]+$/, '').toUpperCase() : (t ? t.textContent : '');
                 if (c._entrada) return;
@@ -1927,6 +1933,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
             });
         });
         mo.observe(list, { childList: true });
+        mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
     })();
     function displayLibrary() { Promise.all([loadCanon(), loadAllMeta(), loadAllProgress(), loadFinished()]).then(renderLibrary); }
     function renderLibrary() {
@@ -2156,6 +2163,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
                     list.appendChild(emptyHint);
                 }
                 renderRemote(new Set(books.map(b => b.name)));   // en el mismo instante, sin hueco
+                listo('lib');
                 if (typeof storeDlRestore === 'function') storeDlRestore();
             }
         };
@@ -3218,14 +3226,17 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
                 if (u) { storeList = [{ id: 's0', name: 'Tienda 1', url: u }]; await saveStoreList(); }
             }
             renderStoreList();
+            document.body.classList.toggle('has-store', !!storeList.length);
+            try { storeList.length ? localStorage.setItem('hayTienda', '1') : localStorage.removeItem('hayTienda'); } catch (e) {}
             if (storeList.length) {
-                if (await restoreStoreSnapshot()) { document.getElementById('store-status').textContent = 'Actualizando desde Telegram...'; renderStore().then(fillFakeCovers).catch(() => {}); }
+                if (await restoreStoreSnapshot()) { document.getElementById('store-status').textContent = 'Actualizando desde Telegram...'; renderStore().then(() => { listo('store'); return fillFakeCovers(); }).catch(() => listo('store')); }
+                else listo('store');
                 loadStore();
             }
-            else document.getElementById('store-status').textContent = "Toca el icono de enlace para añadir tu catálogo.";
-        } catch (err) {}
+            else { listo('store'); document.getElementById('store-status').textContent = "Toca el icono de enlace para añadir tu catálogo."; }
+        } catch (err) { listo('store'); }
     }
-    const _storeWait = setInterval(() => { if (typeof db !== 'undefined' && db) { clearInterval(_storeWait); initStore(); } }, 300);
+    const _storeWait = setInterval(() => { if (typeof db !== 'undefined' && db) { clearInterval(_storeWait); initStore(); } }, 30);
 
 
     const IMG_EXT = /\.(jpe?g|png|webp)$/i;
