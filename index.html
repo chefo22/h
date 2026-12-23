@@ -1870,10 +1870,11 @@ body.has-store #store-status{min-height:1.3em}
         if (navigator.storage && navigator.storage.persist) {
             const isPersisted = await navigator.storage.persist();
             console.log(`Persistencia de datos: ${isPersisted ? "Garantizada" : "Temporal"}`);
-        }        const dbRequest = indexedDB.open("AudiobookProDB", 4);
+        }        const dbRequest = indexedDB.open("AudiobookProDB", 5);
 
         dbRequest.onupgradeneeded = (e) => {
             db = e.target.result;
+            if (!db.objectStoreNames.contains("syncQueue")) db.createObjectStore("syncQueue", { keyPath: "n" });
             if (!db.objectStoreNames.contains("books")) {
                 db.createObjectStore("books", { keyPath: "name" });
             }
@@ -5407,6 +5408,8 @@ async function syncPull() {
 // Libros empezados que no están descargados aquí: tarjetas iguales que las de la biblioteca
 let remoteStoreAsked = false, remoteGen = 0;
 const remoteCache = new Map();   // nombre -> tarjeta ya pintada
+// Clave de emparejamiento: sin extensión de audio, tildes unificadas, espacios simples y minúsculas
+const claveLibro = n => String(n || '').normalize('NFC').replace(/\.(m4b|m4a|mp3|aac|ogg|opus|flac|wav)$/i, '').replace(/\s+/g, ' ').trim().toLowerCase();
 function renderRemote(keys) {
     const list = document.getElementById('library-list'); if (!list || !db) return;
     const gen = ++remoteGen;
@@ -5416,7 +5419,13 @@ function renderRemote(keys) {
         const here = hereKeys, all = new Map();
         progressMem.forEach((t, n) => all.set(n, { n, t, s: progressSaved.get(n) || 0, d: syncDur(n) }));
         Object.values(_sy.map).forEach(v => { const l = all.get(v.n); if (!l || v.s > l.s) all.set(v.n, v); else if (!l.d) l.d = v.d; });
-        const items = [...all.values()].filter(v => !here.has(v.n) && v.t >= 2 && !isFinished(v.t, v.d)).sort((a, b) => b.s - a.s);
+        const vistas = new Set([...here].map(claveLibro));
+        // primero el más reciente; una sola tarjeta por libro, y los «solo en este dispositivo» no van a la nube
+        const items = [...all.values()].sort((a, b) => b.s - a.s).filter(v => {
+            const k = claveLibro(v.n);
+            if (vistas.has(k) || v.t < 2 || isFinished(v.t, v.d) || (window.soloLocal && window.soloLocal(v.n))) return false;
+            vistas.add(k); return true;
+        });
         items.forEach(v => { const it = storeItems.find(x => x.f.name === v.n); if (it && !it.hd && !it._hdFail) loadHdCover(it); });
         // si ya está en pantalla lo mismo, solo se actualiza el progreso: no se quita ni se vuelve a poner nada
         const key = JSON.stringify(items.map(v => { const it = storeItems.find(x => x.f.name === v.n); return [v.n, it ? it.title + '|' + it.author : '']; }));
@@ -5533,5 +5542,184 @@ audio.addEventListener('pause', () => { if (_sy.on && Object.keys(_sy.dirty).len
 })();
 </script>
 
+<style>
+#net-pill{position:fixed;top:calc(6px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:9000;pointer-events:none;background:#121214;border:1px solid rgba(255,255,255,.08);border-radius:99px;padding:3px 10px;font-size:.66rem;color:#aaa;white-space:nowrap}
+#net-pill:empty{display:none}
+#local-box{text-align:left;margin:6px 4px;max-height:35vh;overflow-y:auto;flex-shrink:0;font-size:.8rem}
+#local-box summary{color:var(--color-principal);font-weight:700;letter-spacing:2px;padding:6px}
+#st-body .local-tag,.remote-card .local-tag{position:absolute;left:6px;bottom:6px;z-index:4;pointer-events:none;background:#121214;color:var(--color-principal);border-radius:6px;padding:3px 6px;font-size:.6rem;font-weight:700}
+.remote-card .book-thumb.con-local .cloud-tag{display:none}
+#local-box button{display:block;width:100%;text-align:left;background:#121214;color:#eee;border:0;border-radius:10px;padding:9px 12px;margin-top:5px}
+</style>
+<script>
+// ══ Modo híbrido: carpeta local + cola offline + sincronización ══
+(() => {
+    const archivos = [];   // todos los archivos, también los de igual nombre en otra subcarpeta
+    const local = new Map();   // nombre sin extensión (minúsculas) -> FileSystemFileHandle
+    const clave = claveLibro;
+    const almacen = (modo, fn) => new Promise((ok, no) => {
+        const tx = db.transaction(['syncQueue'], modo), r = fn(tx.objectStore('syncQueue'));
+        tx.oncomplete = () => ok(r.result); tx.onerror = tx.onabort = () => no(tx.error);
+    });
+    const pill = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'net-pill' }));
+    let ocultar;
+    const estado = t => { clearTimeout(ocultar); pill.textContent = t; if (t === 'Sincronizado') ocultar = setTimeout(() => pill.textContent = '', 4000); };
+
+    // ── Cola ──
+    const push = window.tgSyncPush;
+    window.tgSyncPush = (name, t, force) => {
+        if ((t >= 2 || (force && t >= 0)) && db) almacen('readwrite', s => s.put(syncEntry(name, t, Date.now()))).catch(() => {});
+        push(name, t, force);
+    };
+    const write = window.syncWrite;
+    window.syncWrite = async () => {
+        if (!navigator.onLine) return estado('Modo Local / Offline');   // se queda en la cola
+        if (!_sy.on) return write();
+        const enviados = Object.assign({}, _sy.dirty);
+        if (Object.keys(enviados).length) estado('Sincronizando...');
+        await write();   // si falla, devuelve las entradas a _sy.dirty
+        const hechos = Object.keys(enviados).filter(h => !_sy.dirty[h]);
+        const cola = await almacen('readonly', s => s.getAll());
+        for (const h of hechos) {
+            const q = cola.find(x => x.n === enviados[h].n);
+            if (q && q.s <= enviados[h].s) await almacen('readwrite', s => s.delete(q.n));
+        }
+        const quedan = await almacen('readonly', s => s.count());
+        if (hechos.length || pill.textContent === 'Sincronizando...') estado(quedan ? 'Pendiente de sincronizar' : 'Sincronizado');
+    };
+    async function volcar() {
+        if (!navigator.onLine) return estado('Modo Local / Offline');
+        if (!_sy.on) return estado('');
+        const cola = await almacen('readonly', s => s.getAll());
+        for (const v of cola) { const h = syncHash(v.n); if (!_sy.dirty[h] || _sy.dirty[h].s < v.s) _sy.dirty[h] = v; }
+        estado('Sincronizando...');
+        _sy.last = 0;
+        await syncPull();   // baja la nube, gana la fecha más reciente y sube lo local
+        if (pill.textContent === 'Sincronizando...') estado((await almacen('readonly', s => s.count())) ? 'Pendiente de sincronizar' : 'Sincronizado');
+    }
+    addEventListener('online', () => volcar().catch(console.warn));
+    addEventListener('offline', () => estado('Modo Local / Offline'));
+    setInterval(async () => { if (db && _sy.on && navigator.onLine && !document.hidden && await almacen('readonly', s => s.count())) volcar(); }, 60000);
+
+    // ── Carpeta local ──
+    const boton = document.createElement('button'); boton.className = 'cfg-go sec';
+    boton.textContent = 'Vincular carpeta local (Audioteca)';
+    document.getElementById('tg-sync-btn').after(boton);
+    const caja = document.createElement('details'); caja.id = 'local-box'; caja.hidden = true; caja.open = true;   // a la vista sin tener que desplegarla
+    document.getElementById('library-list').before(caja);
+    let carpeta = null;
+
+    async function recorrer(dir, n = 0) {
+        for await (const h of dir.values()) {
+            if (h.kind === 'directory') n = await recorrer(h, n);
+            else if (/\.(m4b|m4a|mp3|aac|ogg|opus|flac|wav)$/i.test(h.name)) { local.set(clave(h.name), h); archivos.push(h); n++; }
+        }
+        return n;
+    }
+    // ── Emparejamiento carpeta <-> tienda ──
+    const enTienda = nombre => storeItems.find(x => clave(x.f.name) === clave(nombre));
+    let enBiblio = new Set(), lista = false, turno = 0;
+    // solo local = está en la carpeta, hay catálogo para comparar y no aparece en él
+    window.soloLocal = n => local.has(clave(n)) && storeItems.length > 0 && !enTienda(n);
+
+    function marcar(card, nombre) {
+        const th = card.querySelector('.book-thumb'), si = local.has(clave(nombre));
+        th.classList.toggle('con-local', si);
+        const tag = th.querySelector('.local-tag');
+        if (!si) tag?.remove();
+        else if (!tag) th.insertAdjacentHTML('beforeend', '<div class="local-tag">En local</div>');
+    }
+    function marcarTodo() {
+        document.querySelectorAll('#st-body .book-card').forEach(c => c._it && marcar(c, c._it.f.name));
+        for (const [n, c] of remoteCache) marcar(c, n);
+    }
+    // las tarjetas nuevas nacen ya marcadas
+    const crear = window.mkCard, crearNube = window.remoteCard;
+    window.mkCard = (it, obs) => { const c = crear(it, obs); marcar(c, it.f.name); return c; };
+    window.remoteCard = v => { const c = crearNube(v); marcar(c, v.n); return c; };
+
+    // Si el libro es de la tienda, se abre con el nombre del catálogo: mismo progreso y ficha en todos los dispositivos
+    const abrir = async (h, nombre) => {
+        if (await h.queryPermission({ mode: 'read' }) !== 'granted') throw new Error('Sin permiso');
+        let f = await h.getFile();
+        if (nombre && nombre !== f.name) f = new File([f], nombre, { type: f.type, lastModified: f.lastModified });
+        document.getElementById('st-sheet').style.display = 'none';
+        await processAudioFile(f);
+    };
+    function pinta(aviso) {
+        caja.replaceChildren();
+        // fuera: lo que ya está en la tienda (tarjeta marcada) o en la biblioteca descargada
+        const solo = aviso ? [] : archivos.filter(h => !enBiblio.has(clave(h.name)) && !enTienda(h.name));
+        caja.hidden = !aviso && archivos.length > 0 && !solo.length;
+        const t = document.createElement('summary');
+        t.textContent = aviso || (storeItems.length ? 'SOLO EN ESTE DISPOSITIVO (' : 'CARPETA LOCAL, SIN CATÁLOGO (') + solo.length + ')';
+        caja.append(t);
+        solo.sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true })).forEach(h => {
+            const b = document.createElement('button'); b.textContent = h.name.replace(/\.[^.]+$/, '');
+            b.onclick = () => abrir(h).catch(() => alert('No se pudo abrir el archivo. Vuelve a vincular la carpeta.')); caja.append(b);
+        });
+    }
+    function refrescar() {
+        marcarTodo();
+        if (!lista) return;   // no pisar el botón de permiso ni el aviso de lectura
+        const n = ++turno, r = db.transaction(['books'], 'readonly').objectStore('books').getAll();
+        r.onsuccess = () => {
+            if (n !== turno || !lista) return;
+            enBiblio = new Set(r.result.flatMap(v => [v.name, v.origName].filter(Boolean).map(clave)));
+            pinta();
+        };
+    }
+    // renderRemote se llama tras pintar la biblioteca y tras cargar la tienda: buen momento para recalcular
+    const nube = window.renderRemote;
+    window.renderRemote = keys => { nube(keys); refrescar(); };
+    async function escanear() {
+        lista = false; pinta('Leyendo carpeta...'); local.clear(); archivos.length = 0;
+        try { await recorrer(carpeta); lista = true; window.renderRemote(); }
+        catch (e) { console.warn(e); pinta('No se pudo leer la carpeta'); marcarTodo(); }
+    }
+    function pedirPermiso() {
+        lista = false; caja.hidden = false; pinta('CARPETA LOCAL');
+        const b = document.createElement('button'); b.textContent = 'Permitir acceso a la carpeta';
+        b.onclick = async () => { if (await carpeta.requestPermission({ mode: 'read' }) === 'granted') escanear(); };
+        caja.append(b); caja.open = true;
+    }
+    boton.onclick = async () => {
+        if (!window.showDirectoryPicker) return alert('Este navegador no permite vincular carpetas. Actualiza Chrome.');
+        try { carpeta = await showDirectoryPicker({ mode: 'read' }); } catch (e) { return; }
+        await dbPut('settings', { key: 'carpetaLocal', value: carpeta }).catch(console.warn);
+        document.getElementById('st-cfg').click();
+        await escanear(); caja.open = true;
+    };
+    // lo local tiene prioridad sobre la nube
+    const stream = window.playStream;
+    window.playStream = async it => {
+        const h = local.get(clave(it.f.name));
+        if (h) try { return await abrir(h, it.f.name); } catch (e) { console.warn(e); }
+        return stream(it);
+    };
+    // las tarjetas «en la nube» también abren la copia local, aunque no haya catálogo cargado
+    document.addEventListener('click', e => {
+        const card = e.target.closest('.remote-card .book-thumb'); if (!card || e.target.closest('button') || document.querySelector('.reorder-mode')) return;
+        for (const [n, c] of remoteCache) if (c === card.parentNode && local.has(clave(n))) {
+            e.stopPropagation();
+            const it = enTienda(n);
+            abrir(local.get(clave(n)), it ? it.f.name : n).catch(err => {
+                console.warn(err);
+                if (it) stream(it); else alert('No se pudo abrir el archivo. Vuelve a vincular la carpeta.');
+            });
+            break;
+        }
+    }, true);
+
+    const espera = setInterval(async () => {
+        if (!db) return; clearInterval(espera);
+        try {
+            carpeta = ((await dbGet('settings', 'carpetaLocal')) || {}).value;
+            if (carpeta) (await carpeta.queryPermission({ mode: 'read' })) === 'granted' ? await escanear() : pedirPermiso();
+        } catch (e) { console.warn(e); }
+        setTimeout(() => volcar().catch(console.warn), 1500);   // al arrancar
+    }, 100);
+})();
+</script>
 </body>
 </html>
