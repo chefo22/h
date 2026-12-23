@@ -1884,6 +1884,8 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         if (data.cover && data.cover !== 'none' && (!e.cover || q > (e.q || 0))) { e.cover = data.cover; e.q = q; }
         if (e.title === old.title && e.author === old.author && e.cover === old.cover) return e;
         canon.set(name, e); dbPut('settings', { key: 'nameMeta:' + name, value: e }).catch(() => {});
+        const nube = e.cover !== old.cover && typeof remoteCache !== 'undefined' && remoteCache.get(name), th = nube && nube.querySelector('.book-thumb');
+        if (th) { th.querySelectorAll('.st-ph, .st-img').forEach(x => x.remove()); paintCardImg(th, { f: { name }, cover: e.cover }, true); }
         // solo se redibuja si el libro que cambia está descargado en la biblioteca; los de la tienda y la nube no la tocan
         const enBiblio = [...document.querySelectorAll('#library-list .item-reorderable:not(.remote-card)')].some(c => c.dataset.id === name);
         if (enBiblio) { clearTimeout(canonT); canonT = setTimeout(displayLibrary, 600); }
@@ -1891,14 +1893,17 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
     }
     (() => {   // cada libro se abre una sola vez al arrancar, aunque la lista se vuelva a ordenar
         const list = document.getElementById('library-list'); if (!list || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-        const seen = new Set(); let n = 0, end = 0;
+        const seen = new Map(); let n = 0, end = 0;   // libro -> momento en que empieza a abrirse
         const mo = new MutationObserver(() => {
             list.querySelectorAll('.book-card').forEach(c => {
                 const t = c.querySelector('.marquee-text'), id = c.dataset.id ? c.dataset.id.replace(/\.[^.]+$/, '').toUpperCase() : (t ? t.textContent : '');
-                if (seen.has(c) || seen.has(id)) return;
-                seen.add(c); seen.add(id);
-                if (!end) { end = 1; setTimeout(() => mo.disconnect(), 4000); }
-                const delay = Math.min(n++, 8) * 90;
+                if (c._entrada) return;
+                c._entrada = true;
+                if (!end) { end = 1; setTimeout(() => mo.disconnect(), 6000); }
+                // si la tarjeta se ha vuelto a crear a media entrada, la nueva sigue por donde iba la anterior (círculo incluido)
+                if (!seen.has(id)) seen.set(id, performance.now() + Math.min(n++, 8) * 90);
+                const delay = seen.get(id) - performance.now();
+                if (delay < -1350) return;
                 c.style.transformOrigin = 'left center';
                 c.animate([{ opacity: 0, transform: 'perspective(700px) rotateY(-80deg)' }, { opacity: 1, offset: .4 }, { transform: 'perspective(700px) rotateY(7deg)', offset: .75 }, { opacity: 1, transform: 'perspective(700px) rotateY(0deg)' }], { duration: 850, delay, easing: 'cubic-bezier(.22,.9,.3,1)', fill: 'backwards' });
                 const th = c.querySelector('.book-thumb'); if (!th) return;
@@ -3397,8 +3402,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
                     st.get('storeDur1:' + k).addEventListener('success', () => {   // última petición del libro
                         if (hd) it.hd = true;
                         const u = hd && hd !== 'none' ? hd : (mini && mini !== 'none' ? mini : null);
-                        const c = canon.get(it.f.name) || {}, best = c.cover || u;
-                        if (u) setCanon(it.f.name, { cover: u }, hd === u ? 2 : 1);
+                        const best = (u ? setCanon(it.f.name, { cover: u }, hd === u ? 3 : 1) : canon.get(it.f.name) || {}).cover;
                         if (best) { it.cover = best; it._done = true; if (it.f.thumb || it.chapters) it.tried = true; }
                     });
                 });
@@ -3689,7 +3693,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 
     // ── Carátula buena (la incrustada en el archivo), después de las miniaturas ──
     function useHdCover(it, u) {
-        it.cover = u = setCanon(it.f.name, { cover: u }, 2).cover; it.hd = true; it.tried = true; it._done = true;
+        it.cover = u = setCanon(it.f.name, { cover: u }, 3).cover; it.hd = true; it.tried = true; it._done = true;
         (it._cards || []).forEach(c => { if (c.isConnected) { paintColor(it, c); paintCardImg(c.firstChild, it); } });   // portada nueva: el color se recalcula
         if (currentBookFile && currentBookFile._stream && currentBookFile._stream.it === it) { currentBookFile._stream.cover = u; paintStreamCover(currentBookFile); }
         const sh = document.getElementById('st-sheet');
@@ -5215,6 +5219,7 @@ function renderRemote(keys) {
         progressMem.forEach((t, n) => all.set(n, { n, t, s: progressSaved.get(n) || 0, d: syncDur(n) }));
         Object.values(_sy.map).forEach(v => { const l = all.get(v.n); if (!l || v.s > l.s) all.set(v.n, v); else if (!l.d) l.d = v.d; });
         const items = [...all.values()].filter(v => !here.has(v.n) && v.t >= 2 && !isFinished(v.t, v.d)).sort((a, b) => b.s - a.s);
+        items.forEach(v => { const it = storeItems.find(x => x.f.name === v.n); if (it && !it.hd && !it._hdFail) loadHdCover(it); });
         // si ya está en pantalla lo mismo, solo se actualiza el progreso: no se quita ni se vuelve a poner nada
         const key = JSON.stringify(items.map(v => { const it = storeItems.find(x => x.f.name === v.n); return [v.n, it ? it.title + '|' + it.author : '']; }));
         const shown = [...list.querySelectorAll('.remote-card')];
