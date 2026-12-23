@@ -4428,7 +4428,9 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
         sbStop(); const my = sbToken, size = it.f.size; sbId = ik(it);
         const sleep = ms => new Promise(r => setTimeout(r, ms));
         const alive = () => my === sbToken && typeof currentBookFile !== 'undefined' && currentBookFile && currentBookFile._stream && currentBookFile._stream.it === it;
-        await sleep(3000);   // que primero arranque la reproducción
+        const guardado = await pwLoad(it); if (!alive()) return;
+        if (guardado) guardado.forEach((v, c) => sbCache.set(c, v));
+        else await sleep(3000);   // que primero arranque la reproducción
         while (alive()) {
             try {
                 const dur = (isFinite(audio.duration) && audio.duration > 0) ? audio.duration : (it.duration || 0);
@@ -4450,41 +4452,77 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
     }
     async function streamRead(it, start, end) {
         if (sbId === ik(it)) { const hit = sbGet(start, end); if (hit) return hit; }
-        const pc = pwCache.get(ik(it)); if (pc) { const hit = sbGet(start, end, pc); if (hit) return hit; }   // lo precargado al abrir la app
+        const pc = await pwLoad(it); if (pc) { const hit = sbGet(start, end, pc); if (hit) return hit; }   // lo guardado en el dispositivo
         return streamFetch(it, start, end);
     }
     // ── Precarga de los últimos libros en escucha (nube): cabecera, final del archivo y el trozo donde lo dejaste ──
     const pwCache = new Map(), PW_BOOKS = 3;
-    async function prewarmBook(it, t, dur, first) {
-        const key = ik(it), size = it.f.size, nCh = Math.ceil(size / SB_CHUNK);
-        let cache = pwCache.get(key); if (!cache) cache = new Map();
-        pwCache.delete(key); pwCache.set(key, cache);
-        while (pwCache.size > PW_BOOKS + 1) pwCache.delete(pwCache.keys().next().value);
-        const want = [0, nCh - 1];   // inicio (cabecera) y final (algunos m4b llevan ahí el índice)
-        if (dur > 0) { const c0 = Math.max(0, Math.floor(t / dur * size / SB_CHUNK) - 1); for (let c = c0; c < Math.min(nCh, c0 + (first ? 9 : 5)); c++) want.push(c); }
-        for (const c of new Set(want)) {
-            if (cache.has(c)) continue;
-            if (currentBookFile && currentBookFile._stream && currentBookFile._stream.it === it) return;   // ya se está reproduciendo: el búfer normal toma el relevo
-            if (navigator.onLine === false) return;
-            const s0 = c * SB_CHUNK, e0 = Math.min(size, s0 + SB_CHUNK);
-            cache.set(c, new Uint8Array(await streamFetch(it, s0, e0)));
-        }
+    async function pwLoad(it) {
+        const key = ik(it); let c = pwCache.get(key);
+        if (!c) { try { const v = ((await dbGet('settings', 'pw1:' + key)) || {}).value; if (v) pwCache.set(key, c = v); } catch (e) {} }
+        return c;
     }
+    // Deja en el dispositivo lo necesario para arrancar al instante: cabecera, índice del audio y el trozo donde lo dejaste
+    async function prewarmBook(it, t, dur) {
+        const key = ik(it), size = it.f.size, nCh = Math.ceil(size / SB_CHUNK);
+        const old = (await pwLoad(it)) || new Map(), keep = new Map();
+        const get = async c => {
+            let x = keep.get(c) || old.get(c) || (sbId === key && sbCache.get(c));
+            if (!x) x = new Uint8Array(await streamFetch(it, c * SB_CHUNK, Math.min(size, (c + 1) * SB_CHUNK)));
+            keep.set(c, x); return x;
+        };
+        const bytes = async (off, n) => { const out = []; for (let i = off; i < off + n && i < size; i++) out.push((await get(Math.floor(i / SB_CHUNK)))[i % SB_CHUNK]); return out; };
+        const range = async (a, b) => { for (let c = Math.floor(a / SB_CHUNK); c < nCh && c * SB_CHUNK < b; c++) await get(c); };
+        await get(0); await get(nCh - 1);
+        let audioStart = 0;
+        const h = await bytes(0, 10);
+        if (String.fromCharCode(...h.slice(0, 3)) === 'ID3') {   // MP3: la etiqueta (con su carátula) va delante
+            audioStart = 10 + ((h[6] << 21) | (h[7] << 14) | (h[8] << 7) | h[9]);
+            await range(0, Math.min(audioStart, 12 * SB_CHUNK));
+        } else {   // M4B/M4A: se busca el índice (moov), que puede ocupar varios MB
+            const u32 = (a, i) => ((a[i] << 24) >>> 0) + (a[i + 1] << 16) + (a[i + 2] << 8) + a[i + 3];
+            for (let off = 0, i = 0; i < 20 && off + 16 <= size; i++) {
+                const b = await bytes(off, 16), type = String.fromCharCode(...b.slice(4, 8));
+                let len = u32(b, 0); if (len === 1) len = u32(b, 8) * 4294967296 + u32(b, 12); if (len === 0) len = size - off;
+                if (type === 'moov') { await range(off, off + Math.min(len, 12 * SB_CHUNK)); if (off < size / 2) audioStart = off + len; break; }
+                if (len < 8) break; off += len;
+            }
+        }
+        // desde un poco antes de donde lo dejaste hasta bastante más de 20 s después
+        const bps = dur ? (size - audioStart) / dur : 16000;
+        const pos = audioStart + Math.max(0, t || 0) * bps;
+        const a = Math.max(0, pos - Math.max(SB_CHUNK, bps * 15)), b = Math.min(size, pos + Math.max(SB_CHUNK, bps * 40));
+        await range(a, b);
+        pwCache.set(key, keep);
+        if (keep.size !== old.size || [...keep.keys()].some(c => !old.has(c))) await dbPut('settings', { key: 'pw1:' + key, value: keep });
+    }
+    let pwRunning = false;
     async function prewarmRecent() {
+        if (pwRunning || !storeItems.length || storeFake || !db) return;
+        if (navigator.connection && navigator.connection.saveData) return;   // ahorro de datos activado
+        pwRunning = true;
         try {
-            if (navigator.connection && navigator.connection.saveData) return;   // ahorro de datos activado
             const keys = await new Promise(res => { try { const r = db.transaction(['books'], 'readonly').objectStore('books').getAllKeys(); r.onsuccess = () => res(r.result || []); r.onerror = () => res([]); } catch (e) { res([]); } });
             const here = new Set(keys), all = new Map();
             progressMem.forEach((t, n) => all.set(n, { n, t, s: progressSaved.get(n) || 0, d: syncDur(n) }));
             Object.values(_sy.map).forEach(v => { const l = all.get(v.n); if (!l || v.s > l.s) all.set(v.n, v); else if (!l.d) l.d = v.d; });
-            const list = [...all.values()].filter(v => !here.has(v.n) && v.t >= 2 && !isFinished(v.t, v.d)).sort((a, b) => b.s - a.s).slice(0, PW_BOOKS);
-            for (let i = 0; i < list.length; i++) {
-                const v = list[i], it = storeItems.find(x => x.f.name === v.n);
+            // todos los que están en escucha, empezando por el más reciente
+            const list = [...all.values()].filter(v => !here.has(v.n) && v.t >= 2 && !isFinished(v.t, v.d)).sort((a, b) => b.s - a.s);
+            const vivos = new Set();
+            for (const v of list) {
+                const it = storeItems.find(x => x.f.name === v.n);
                 if (!it || !it.f.msgId || !it.f.size) continue;
-                try { await prewarmBook(it, v.t, v.d || it.duration || 0, i === 0); } catch (e) { console.warn('prewarm', e); }
+                vivos.add(ik(it));
+                if (navigator.onLine === false) break;
+                try { await prewarmBook(it, v.t, v.d || it.duration || 0); } catch (e) { console.warn('prewarm', e); }
+                if (vivos.size > 3 && !(sbId === ik(it))) pwCache.delete(ik(it));   // en memoria solo los últimos; el resto queda en disco
             }
+            // libros terminados o descargados: se libera su espacio
+            storeItems.forEach(it => { if (!vivos.has(ik(it))) { pwCache.delete(ik(it)); db.transaction(['settings'], 'readwrite').objectStore('settings').delete('pw1:' + ik(it)); } });
         } catch (e) { console.warn('prewarm', e); }
+        finally { pwRunning = false; }
     }
+    audio.addEventListener('pause', () => setTimeout(prewarmRecent, 1500));   // guarda el punto nuevo
     async function streamFetch(it, start, end) {
         const rec = await localBookRecord(it.f.name);   // si ya terminó de descargarse, se lee de la biblioteca
         if (rec && rec.data && rec.data.size === it.f.size) return rec.data.slice(start, end).arrayBuffer();
@@ -5217,6 +5255,7 @@ async function syncPull() {
         if (changed) displayLibrary();
         renderRemote();
         syncLabel();
+        setTimeout(prewarmRecent, 1500);
     } catch (e) { console.warn('sync pull', e); const b = document.getElementById('tg-sync-btn'); if (b) b.textContent = 'Sincronizar progreso: ON (sin conexión)'; }
 }
 // Libros empezados que no están descargados aquí: tarjetas iguales que las de la biblioteca
