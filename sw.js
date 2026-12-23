@@ -1,6 +1,6 @@
 // Service worker de Audiobook Pro: permite abrir y usar la app sin conexión.
 // Colócalo en la MISMA carpeta que index.html (y sírvelo por HTTPS).
-const CACHE = 'audiobook-v6';
+const CACHE = 'audiobook-v7';
 // La página y la librería de Telegram (GramJS): guardadas para arrancar rápido y también sin conexión
 const LIB_TG = './vendor/telegram.js';
 const PAGE = ['./', './index.html', LIB_TG];
@@ -53,7 +53,7 @@ self.addEventListener('fetch', e => {
   if (url.origin === self.location.origin && url.pathname.includes('/_stream/')) { e.respondWith(stream(e, url)); return; }
 
   // La librería de Telegram: primero lo guardado (arranque rápido y sin conexión), y se actualiza en segundo plano
-  if (url.origin === self.location.origin && url.pathname.endsWith('/vendor/telegram.js')) {
+  if (url.origin === self.location.origin && url.pathname.endsWith('/telegram.js')) {
     e.respondWith(caches.match(req).then(hit => {
       const net = fetch(req).then(r => {
         if (r && r.ok) { const cp = r.clone(); caches.open(CACHE).then(c => c.put(req, cp)).catch(() => {}); }
