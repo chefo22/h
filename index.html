@@ -673,6 +673,8 @@
     </style>
 </head>
 <body>
+    <div id="splash" aria-hidden="true"><svg viewBox="0 0 100 80"><path d="M50 18C40 9 24 8 8 13V66C24 61 40 62 50 71C60 62 76 61 92 66V13C76 8 60 9 50 18ZM50 18V71"/><path class="hoja" d="M50 18C60 9 76 8 88 13V62C76 57 60 58 50 67"/><path class="hoja" d="M50 18C60 9 76 8 88 13V62C76 57 60 58 50 67"/><path class="hoja" d="M50 18C60 9 76 8 88 13V62C76 57 60 58 50 67"/></svg></div>
+    <script>document.body.classList.add('cargando');</script>
 
 
 
@@ -799,9 +801,14 @@
 
     <script>
     document.body.classList.add('cargando');
+    // móviles modestos: mismos contenidos con menos efectos
+    const LIGERO = (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4;
+    if (LIGERO) document.body.classList.add('ligero');
+    let _finScroll; addEventListener('scroll', () => { window._scrolling = true; clearTimeout(_finScroll); _finScroll = setTimeout(() => window._scrolling = false, 400); }, { capture: true, passive: true });
     if (localStorage.getItem('hayTienda')) document.body.classList.add('has-store');
     const pendiente = new Set(['lib', 'store']);
-    function listo(parte) { pendiente.delete(parte); if (!pendiente.size) document.body.classList.remove('cargando'); }
+    const abrir = () => setTimeout(() => document.body.classList.remove('cargando'), Math.max(0, 900 - performance.now()));   // sin destellos
+    function listo(parte) { pendiente.delete(parte); if (!pendiente.size) abrir(); }
     setTimeout(() => document.body.classList.remove('cargando'), 2500);   // por si algo falla, nunca se queda oculta
     </script>
     <script>
@@ -931,7 +938,22 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 @keyframes libOpen{0%{opacity:0;transform:perspective(700px) rotateY(-80deg)}40%{opacity:1}75%{transform:perspective(700px) rotateY(7deg)}100%{opacity:1;transform:perspective(700px) rotateY(0)}}
 @keyframes libPage{to{transform:translateX(120%)}}
 .player-container{transition:opacity .35s ease, max-width .5s cubic-bezier(.4,0,.2,1)}
-body.cargando .player-container{opacity:0}
+/* Entrada: un libro que pasa páginas y se funde con la biblioteca */
+#splash{position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 45%,color-mix(in srgb,var(--color-principal),#050505 86%),#050505 65%);transition:opacity .45s ease,visibility 0s .45s;visibility:hidden;opacity:0;pointer-events:none}
+body.cargando #splash{visibility:visible;opacity:1;pointer-events:auto;transition:none}
+#splash svg{width:112px;height:90px;overflow:visible;fill:none;stroke:var(--color-principal);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;transition:transform .45s ease}
+body:not(.cargando) #splash svg{transform:scale(1.35)}
+#splash .hoja{transform-origin:50px 40px;animation:pasar 1.2s cubic-bezier(.55,0,.35,1) infinite;opacity:0}
+#splash .hoja:nth-of-type(2){animation-delay:.4s}
+#splash .hoja:nth-of-type(3){animation-delay:.8s}
+@keyframes pasar{0%{transform:scaleX(1);opacity:0}15%{opacity:.9}50%{transform:scaleX(0) skewY(-12deg)}85%{opacity:.9}100%{transform:scaleX(-1);opacity:0}}
+/* menos trabajo para todos: las filas fuera de pantalla no se dibujan */
+#st-body .st-row{content-visibility:auto;contain-intrinsic-size:auto 230px}
+body.ligero{background-attachment:scroll}
+body.ligero *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+body.ligero .status-dot::before,body.ligero .status-dot::after,body.ligero .active-scroll .marquee-text{animation:none!important}
+body.ligero .book-thumb::after{animation:none!important}
+body.ligero #st-body.st-anim .st-row .book-card{animation-name:stRise;animation-duration:.45s}
 body.has-store .player-container:not(.player-active){margin-top:14px;margin-bottom:auto}
 body.has-store #store-status{min-height:1.3em}
 @keyframes dotPop{0%{opacity:0;scale:.2}50%{opacity:1;scale:1.18}72%{scale:.94}87%{scale:1.04}100%{opacity:1;scale:1}}
@@ -1921,11 +1943,12 @@ body.has-store #store-status{min-height:1.3em}
                 const delay = seen.get(id) - performance.now();
                 if (delay < -2200) return;
                 c.style.transformOrigin = 'left center';
-                c.animate([{ opacity: 0, transform: 'perspective(700px) rotateY(-80deg)' }, { opacity: 1, offset: .4 }, { transform: 'perspective(700px) rotateY(7deg)', offset: .75 }, { opacity: 1, transform: 'perspective(700px) rotateY(0deg)' }], { duration: 850, delay, easing: 'cubic-bezier(.22,.9,.3,1)', fill: 'backwards' });
+                c.animate(LIGERO ? [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }] : [{ opacity: 0, transform: 'perspective(700px) rotateY(-80deg)' }, { opacity: 1, offset: .4 }, { transform: 'perspective(700px) rotateY(7deg)', offset: .75 }, { opacity: 1, transform: 'perspective(700px) rotateY(0deg)' }], { duration: 850, delay, easing: 'cubic-bezier(.22,.9,.3,1)', fill: 'backwards' });
                 const th = c.querySelector('.book-thumb'); if (!th) return;
                 // el círculo (y los demás iconos de la carátula) esperan a que el libro termine de abrirse y aparecen expandiéndose
                 th.querySelectorAll('.status-dot, .cloud-tag, .reset-btn-mini').forEach(d => d.animate([{ opacity: 0, scale: .2 }, { opacity: 1, scale: 1.18, offset: .5 }, { scale: .94, offset: .72 }, { scale: 1.04, offset: .87 }, { opacity: 1, scale: 1 }], { duration: 1100, delay: delay + 850, easing: 'ease-in-out', fill: 'backwards' }));
                 th.querySelectorAll('.status-dot').forEach(d => d.animate([{ boxShadow: '0 0 0 0 rgba(255,236,200,.7)' }, { boxShadow: '0 0 0 12px rgba(255,236,200,0)' }], { duration: 900, delay: delay + 1350, easing: 'ease-out' }));
+                if (LIGERO) return;
                 const luz = document.createElement('span');
                 luz.style.cssText = 'position:absolute;inset:0;pointer-events:none;border-radius:inherit;overflow:hidden;background:linear-gradient(105deg,transparent 35%,rgba(255,236,200,.35) 50%,transparent 65%) no-repeat;background-position:-300px 0;background-size:100% 100%';
                 th.appendChild(luz);
@@ -3638,7 +3661,7 @@ body.has-store #store-status{min-height:1.3em}
         txt = normLabel(txt);
         const c = document.createElement('div'), sp = document.createElement('span');
         c.className = 'marquee-container'; sp.className = 'marquee-text';
-        if (needsScroll(txt)) { c.classList.add('active-scroll'); sp.textContent = (txt + '\u00a0'.repeat(10)).repeat(2); }
+        if (needsScroll(txt) && !LIGERO) { c.classList.add('active-scroll'); sp.textContent = (txt + '\u00a0'.repeat(10)).repeat(2); }
         else sp.textContent = txt;
         if (author) { c.style.color = 'var(--color-principal)'; c.style.opacity = '0.8'; }
         c.appendChild(sp); return c;
@@ -3702,7 +3725,7 @@ body.has-store #store-status{min-height:1.3em}
         const worker = async () => {
             let it;
             while ((it = queue.shift())) {
-                while (window._viewing) await new Promise(r => setTimeout(r, 500));
+                while (window._viewing || window._scrolling) await new Promise(r => setTimeout(r, 500));
                 if (it.cover) continue;
                 const u = await getStoreCover(it); if (!u) continue;
                 if (it.hd) continue;
@@ -3745,7 +3768,7 @@ body.has-store #store-status{min-height:1.3em}
                 const it = storeItems.find(i => i.f.thumb && !i.hd && !i._hdFail);
                 if (!it) break;
                 // espera mientras haya miniaturas, portadas en pantalla o libros descargándose
-                if (window._viewing || thumbsRunning || coverActive || storeDl.size) { await new Promise(r => setTimeout(r, 2000)); continue; }
+                if (window._viewing || window._scrolling || thumbsRunning || coverActive || storeDl.size) { await new Promise(r => setTimeout(r, 2000)); continue; }
                 await loadHdCover(it);
             }
         } finally { hdRunning = false; }
