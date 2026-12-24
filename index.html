@@ -48,7 +48,7 @@
             flex-direction: column;
             justify-content: center;
             align-items: center;
-            height: 100dvh;
+            height: calc(100dvh / var(--z, 1));
             margin: 0;
             padding: 0;
             color: #eeeeee;
@@ -76,9 +76,9 @@
         }
 
         /* Adaptación Pro Landscape Dinámica */
-        @media (orientation: landscape) and (min-width: 660px) {
+        @media (orientation: landscape) and (min-width: 660px) and (pointer: coarse), (orientation: landscape) and (min-width: 825px) {
             body {
-                height: 100vh;
+                height: calc(100vh / var(--z, 1));
                 display: flex;
                 align-items: center;
                 justify-content: center;
@@ -88,7 +88,7 @@
             .player-container {
                 max-width: 900px;
                 width: 95%;
-                height: 85vh;
+                height: calc(85vh / var(--z, 1));
                 padding: 25px;
             }
 
@@ -141,7 +141,7 @@
             }            #library-list.player-active {
                 display: flex !important;
                 flex-direction: column !important;
-                max-height: 65vh;
+                max-height: calc(65vh / var(--z, 1));
                 gap: 12px;
                 flex: 1;
                 align-items: stretch; /* Asegura que las tarjetas ocupen todo el ancho disponible */
@@ -327,12 +327,12 @@
         }        #library-list {
             display: grid;
             grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
-            gap: clamp(10px, 3vw, 20px);
+            gap: clamp(10px, calc(3vw / var(--z, 1)), 20px);
             padding: 10px 0;
             justify-items: center;
             align-items: start;
             width: 100%;
-            max-height: 60vh;
+            max-height: calc(60vh / var(--z, 1));
             overflow-y: auto;
             scrollbar-width: none;
         }
@@ -680,6 +680,10 @@
             font-weight: 700;
         }
     </style>
+<style>
+/* En ordenador se ve como con el zoom del navegador al 125%, dejándolo al 100% */
+@media (hover: hover) and (pointer: fine) { :root { --z: 1.25; zoom: 1.25; } }
+</style>
 </head>
 <body>
     <div id="splash" aria-hidden="true"><div class="capa c3"></div><div class="capa c2"></div><div class="capa c1"><div class="libro"><div class="caja"><div class="contra"><svg class="base" viewBox="0 -10 200 150"><path class="tapa" d="M100 40C120 22 154 20 190 30V118C154 108 120 112 100 130Z"/><path class="canto" transform="translate(0 5)" d="M100 32C118 16 150 14 182 24L182 108C150 98 118 100 100 120Z"/><path class="papel" d="M100 32C118 16 150 14 182 24L182 108C150 98 118 100 100 120Z"/><path class="txt" d="M112.4 44.7L123.4 40.7L135.8 38.5L149.0 38.2L162.9 39.6M112.4 61.1L123.4 56.9L135.8 54.6L149.0 54.2L162.9 55.6M112.4 77.4L123.4 73.0L135.8 70.6L149.0 70.2L162.9 71.6M112.4 93.8L123.4 89.2L135.8 86.7L149.0 86.2L162.9 87.5"/></svg><svg class="trasera" viewBox="0 -10 200 150"><path class="tapa" d="M100 40C80 22 46 20 10 30V118C46 108 80 112 100 130Z"/></svg></div><div class="portada"><svg class="dentro" viewBox="0 -10 200 150"><path class="tapa" d="M100 40C80 22 46 20 10 30V118C46 108 80 112 100 130Z"/><path class="canto" transform="translate(0 5)" d="M100 32C82 16 50 14 18 24L18 108C50 98 82 100 100 120Z"/><path class="papel" d="M100 32C82 16 50 14 18 24L18 108C50 98 82 100 100 120Z"/><path class="txt" d="M87.6 44.7L76.6 40.7L64.2 38.5L51.0 38.2L37.1 39.6M87.6 61.1L76.6 56.9L64.2 54.6L51.0 54.2L37.1 55.6M87.6 77.4L76.6 73.0L64.2 70.6L51.0 70.2L37.1 71.6M87.6 93.8L76.6 89.2L64.2 86.7L51.0 86.2L37.1 87.5"/></svg><svg class="fuera" viewBox="0 -10 200 150"><path class="tapa" d="M100 40C120 22 154 20 190 30V118C154 108 120 112 100 130Z"/><path class="titulo" d="M126 56Q145 49 166 55M132 70Q146 66 160 69"/></svg></div><div class="pag"><svg class="cara" viewBox="0 -10 200 150"><path class="vuela" d="M100 32C118 16 150 14 182 24L182 108C150 98 118 100 100 120Z"/><path class="txt" d="M112.4 44.7L123.4 40.7L135.8 38.5L149.0 38.2L162.9 39.6M112.4 61.1L123.4 56.9L135.8 54.6L149.0 54.2L162.9 55.6M112.4 77.4L123.4 73.0L135.8 70.6L149.0 70.2L162.9 71.6M112.4 93.8L123.4 89.2L135.8 86.7L149.0 86.2L162.9 87.5"/></svg><svg class="reves" viewBox="0 -10 200 150"><path class="vuela" d="M100 32C82 16 50 14 18 24L18 108C50 98 82 100 100 120Z"/><path class="txt" d="M87.6 44.7L76.6 40.7L64.2 38.5L51.0 38.2L37.1 39.6M87.6 61.1L76.6 56.9L64.2 54.6L51.0 54.2L37.1 55.6M87.6 77.4L76.6 73.0L64.2 70.6L51.0 70.2L37.1 71.6M87.6 93.8L76.6 89.2L64.2 86.7L51.0 86.2L37.1 87.5"/></svg></div><div class="pag"><svg class="cara" viewBox="0 -10 200 150"><path class="vuela" d="M100 32C118 16 150 14 182 24L182 108C150 98 118 100 100 120Z"/><path class="txt" d="M112.4 44.7L123.4 40.7L135.8 38.5L149.0 38.2L162.9 39.6M112.4 61.1L123.4 56.9L135.8 54.6L149.0 54.2L162.9 55.6M112.4 77.4L123.4 73.0L135.8 70.6L149.0 70.2L162.9 71.6M112.4 93.8L123.4 89.2L135.8 86.7L149.0 86.2L162.9 87.5"/></svg><svg class="reves" viewBox="0 -10 200 150"><path class="vuela" d="M100 32C82 16 50 14 18 24L18 108C50 98 82 100 100 120Z"/><path class="txt" d="M87.6 44.7L76.6 40.7L64.2 38.5L51.0 38.2L37.1 39.6M87.6 61.1L76.6 56.9L64.2 54.6L51.0 54.2L37.1 55.6M87.6 77.4L76.6 73.0L64.2 70.6L51.0 70.2L37.1 71.6M87.6 93.8L76.6 89.2L64.2 86.7L51.0 86.2L37.1 87.5"/></svg></div><div class="pag"><svg class="cara" viewBox="0 -10 200 150"><path class="vuela" d="M100 32C118 16 150 14 182 24L182 108C150 98 118 100 100 120Z"/><path class="txt" d="M112.4 44.7L123.4 40.7L135.8 38.5L149.0 38.2L162.9 39.6M112.4 61.1L123.4 56.9L135.8 54.6L149.0 54.2L162.9 55.6M112.4 77.4L123.4 73.0L135.8 70.6L149.0 70.2L162.9 71.6M112.4 93.8L123.4 89.2L135.8 86.7L149.0 86.2L162.9 87.5"/></svg><svg class="reves" viewBox="0 -10 200 150"><path class="vuela" d="M100 32C82 16 50 14 18 24L18 108C50 98 82 100 100 120Z"/><path class="txt" d="M87.6 44.7L76.6 40.7L64.2 38.5L51.0 38.2L37.1 39.6M87.6 61.1L76.6 56.9L64.2 54.6L51.0 54.2L37.1 55.6M87.6 77.4L76.6 73.0L64.2 70.6L51.0 70.2L37.1 71.6M87.6 93.8L76.6 89.2L64.2 86.7L51.0 86.2L37.1 87.5"/></svg></div></div><svg class="morfo" viewBox="0 -10 200 150"><g class="g"><path class="forma"/><path class="titulo" d="M81 56Q100 49 121 55M87 70Q101 66 115 69"/><path class="rejilla" pathLength="1" d="M90 47H110M88 55H112M88 63H112M90 71H110M100 37V81"/><path class="soporte" pathLength="1" d="M80 62V68C80 98 120 98 120 68V62M100 91V103M87 104H113"/></g></svg></div></div></div>
@@ -917,7 +921,7 @@
     <style>
 @property --fb{syntax:'<length>';inherits:false;initial-value:0px}
 @property --ft{syntax:'<length>';inherits:false;initial-value:0px}
-.player-container:not(.player-active) #library-container{max-height:calc(100dvh - 5rem - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow-y:auto;scrollbar-width:none;box-sizing:border-box;padding-bottom:22px;
+.player-container:not(.player-active) #library-container{max-height:calc(calc(100dvh / var(--z, 1)) - 5rem - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow-y:auto;scrollbar-width:none;box-sizing:border-box;padding-bottom:22px;
   -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 var(--ft),#000 calc(100% - var(--fb)),transparent 100%);
   mask-image:linear-gradient(to bottom,transparent 0,#000 var(--ft),#000 calc(100% - var(--fb)),transparent 100%);
   transition:--fb .25s ease,--ft .25s ease}
@@ -957,7 +961,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 .st-scroll{display:flex;gap:14px;overflow-x:auto;padding:12px 6px 5px 0;margin-top:-7px;scrollbar-width:none}
 .st-scroll .book-card{flex:none}
 .st-scroll::-webkit-scrollbar{display:none}
-.st-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:clamp(10px,3vw,20px);padding:10px 0;justify-items:center;align-items:start}
+.st-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:clamp(10px,calc(3vw / var(--z, 1)),20px);padding:10px 0;justify-items:center;align-items:start}
 .st-card{flex:none;width:104px;cursor:pointer}
 .st-grid .st-card{width:auto}
 .st-cover{width:100%;aspect-ratio:1;border-radius:10px;background:#1a1a1a center/cover;position:relative}
@@ -968,8 +972,18 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 .st-ht{font-size:1.15rem;font-weight:800;line-height:1.2}
 .st-ha{color:#bbb;font-size:.8rem}
 #st-sheet{display:none;position:fixed;inset:0;z-index:2200;background:#000a;align-items:flex-end}
-.st-sheetbox{width:100%;max-width:480px;margin:0 auto;background:#161616;border-radius:24px 24px 0 0;padding:20px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+body{--fondo-c:var(--color-principal)}
+.st-sheetbox{width:100%;max-width:480px;margin:0 auto;background:radial-gradient(circle at top,color-mix(in srgb,var(--fondo-c),transparent 85%) 0%,#050505 100%),#050505;border-radius:24px 24px 0 0;padding:20px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
 .st-sheetbox .st-cover{width:60%;max-width:240px}
+.st-sheetbox{max-height:calc(90dvh / var(--z, 1));overflow-y:auto}
+.st-sheetbox>*{flex-shrink:0}
+#st-more{width:100%;text-align:left;font-size:.8rem;line-height:1.55;color:#bbb}
+#st-more details{border-top:1px solid #2a2a2a;padding:10px 0}
+#st-more summary{cursor:pointer;color:#fff;font-weight:700;letter-spacing:1px}
+#st-more p{margin:8px 0 0;white-space:pre-line}
+#st-more .st-line{display:flex;justify-content:space-between;gap:12px;margin-top:6px}
+#st-more .st-line span:first-child{min-width:0;overflow-wrap:anywhere}
+#st-more .st-line span:last-child{color:#888;text-align:right}
 /* Botón de la ficha: mismo estilo que "Guardar Cambios" (esquinas grandes, sombra suave del color principal) */
 .st-actions{display:flex;justify-content:center;align-items:center;gap:14px;margin:4px 0}
 .st-ib{width:46px;height:46px;padding:0!important;border-radius:50%;display:flex;align-items:center;justify-content:center;transition:transform .15s ease,box-shadow .2s ease}
@@ -990,7 +1004,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 /* Reproductor activo en vertical/móvil: la lista es una fila con scroll horizontal */
 #library-list.player-active .lib-group-title{flex:none;width:auto;height:85px;margin:0;align-self:flex-start;justify-content:center;writing-mode:vertical-rl;transform:rotate(180deg);padding:0;letter-spacing:2px}
 #library-list.player-active .lib-group-title::after{display:none}
-@media (orientation:landscape) and (min-width:660px){
+@media (orientation: landscape) and (min-width: 660px) and (pointer: coarse), (orientation: landscape) and (min-width: 825px) {
   #library-list.player-active .lib-group-title{writing-mode:horizontal-tb;transform:none;width:100%;height:auto;align-self:stretch;justify-content:flex-start;padding:0 2px;letter-spacing:3px}
   #library-list.player-active .lib-group-title::after{display:block}
   .player-active .book-card{flex-wrap:wrap}
@@ -1076,7 +1090,7 @@ body.has-store #store-status{min-height:1.3em}
 </style>
     <style>
 #st-cfg{position:fixed;inset:0;z-index:2100;background:#000a;justify-content:flex-end;gap:0;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;max-height:none!important}
-.cfg-box{width:100%;max-width:480px;max-height:88vh;overflow-y:auto;margin:0 auto;box-sizing:border-box;background:#161616;border-radius:24px 24px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:14px;animation:cfgUp .25s ease}
+.cfg-box{width:100%;max-width:480px;max-height:calc(88vh / var(--z, 1));overflow-y:auto;margin:0 auto;box-sizing:border-box;background:#161616;border-radius:24px 24px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:14px;animation:cfgUp .25s ease}
 .cfg-box>*{flex:none}
 @keyframes cfgUp{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
 .cfg-head{display:flex;justify-content:space-between;align-items:center;font-size:.65rem;font-weight:900;letter-spacing:4px;color:var(--color-principal)}
@@ -1112,6 +1126,7 @@ body.has-store #store-status{min-height:1.3em}
             <div class="st-ha" id="st-dlmsg" style="min-height:1em;font-size:.72rem"></div>
             <button class="st-btn" id="st-cancel" style="width:100%;padding:14px;margin-top:8px;display:none">CANCELAR DESCARGA</button>
             <button class="st-btn" id="st-fin" style="width:100%;padding:12px;background:transparent;color:#888;font-size:.7rem;letter-spacing:1.5px;border-radius:18px;margin-top:2px"></button>
+            <div id="st-more"></div>
         </div>
     </div>
     <div id="player-ui-container" style="display: none; position: relative;">
@@ -1166,7 +1181,7 @@ body.has-store #store-status{min-height:1.3em}
                 <div style="width: 40px; height: 4px; background: #444; border-radius: 2px;"></div>
             </div>
             <h3 id="chapters-status-title" style="text-align:center; margin-bottom: 20px; font-size: 1.1rem; color: var(--color-principal); font-weight: 900; letter-spacing: 2px; text-transform: uppercase;">Buscando capítulos...</h3>
-            <div class="chapters-list-box" id="chapters-list-box" style="max-height: 50vh; overflow-y: auto; scrollbar-width: none; background: #0d0d0d; border-radius: 16px; padding: 6px; border: 1px solid rgba(255, 255, 255, 0.04);">
+            <div class="chapters-list-box" id="chapters-list-box" style="max-height: calc(50vh / var(--z, 1)); overflow-y: auto; scrollbar-width: none; background: #0d0d0d; border-radius: 16px; padding: 6px; border: 1px solid rgba(255, 255, 255, 0.04);">
                  <div style="padding:15px; color:#888; text-align:center; font-size:0.85rem;">Analizando archivo binario...</div>
             </div>
             <button onclick="closeChaptersModal()" style="width:100%; text-align:center; border:none; padding:15px; color:var(--color-principal); font-weight:bold; margin-top:10px; background:none; cursor:pointer;">Cerrar</button>
@@ -2699,6 +2714,14 @@ body.has-store #store-status{min-height:1.3em}
             }
         } else finChecked.delete(currentFileName);
         updateCardProgressLive(currentFileName, audio.currentTime, audio.duration);
+        const stIt = storeItems.find(x => x.f.name === currentFileName);
+        if (stIt && audio.currentTime >= 2) {
+            const k = ik(stIt), d = isFinite(audio.duration) ? audio.duration : 0;
+            if (d) try { localStorage.setItem('audiobook_dur_' + currentFileName, d); } catch (e) {}
+            storeOwnedState.set(k, bookState(k, audio.currentTime, d));
+            storeOwnedPct.set(k, dotPct(audio.currentTime, d));
+            paintStoreDot(stIt);
+        }
         // Guardar progreso en IndexedDB (persistencia absoluta)
         dbPut("progress", { name: currentFileName, time: audio.currentTime, saved: Date.now() })
             .catch(e => console.warn("Error guardando progreso:", e));
@@ -3614,6 +3637,30 @@ body.has-store #store-status{min-height:1.3em}
 
     const storeOwnedPct = new Map();
     const storeOwnedState = new Map();   // clave del libro -> 'new' | 'doing' | 'done' (solo los que están en la biblioteca)
+    // Círculo también para los libros que escuchas desde la nube (sin descargar)
+    function cloudProgress(name) {
+        let t = getProgressTime(name), d = syncDur(name) || parseFloat(localStorage.getItem('audiobook_dur_' + name)) || 0;
+        const v = _sy.map[syncHash(name)];
+        if (v) { if (v.s > (progressSaved.get(name) || 0)) t = v.t; d = d || v.d; }
+        return { t, d };
+    }
+    function storeCloudState(it) {
+        const k = ik(it), p = cloudProgress(it.f.name), d = p.d || it.duration || 0;
+        if (p.t >= 2) { storeOwnedState.set(k, bookState(k, p.t, d)); storeOwnedPct.set(k, dotPct(p.t, d)); }
+        else { storeOwnedState.delete(k); storeOwnedPct.delete(k); }
+    }
+    function paintStoreDot(it) {
+        const k = ik(it), st = storeOwnedState.get(k) || (finishedSet.has(k) ? 'done' : null);
+        if (it._cards) it._cards.forEach(card => {
+            const th = card.querySelector('.book-thumb'); if (!th) return;
+            let dot = th.querySelector('.st-own');
+            if (!st) { if (dot) dot.remove(); return; }
+            if (!dot) { dot = document.createElement('div'); th.appendChild(dot); }
+            const cls = 'status-dot st-own s-' + st;
+            if (dot.className !== cls) dot.className = cls;
+            if (st === 'doing') dot.style.setProperty('--p', storeOwnedPct.get(k));
+        });
+    }
     async function storeOwned() {
         await Promise.all([loadAllMeta(), loadAllProgress(), loadFinished()]);
         return new Promise(res => {
@@ -3627,7 +3674,11 @@ body.has-store #store-status{min-height:1.3em}
                     storeOwnedState.set(k, bookState(k, getProgressTime(v.name), mm ? mm.duration : null));
                     storeOwnedPct.set(k, dotPct(getProgressTime(v.name), mm ? mm.duration : null));
                     c.continue();
-                } else res(keys);
+                } else {
+                    const own = new Set(keys);
+                    storeItems.forEach(it => { if (!own.has(ik(it))) storeCloudState(it); });
+                    res(keys);
+                }
             };
         });
     }
@@ -3648,17 +3699,19 @@ body.has-store #store-status{min-height:1.3em}
         const k = ik(it);
         const rec = (await allLocalBooks()).find(r => bookKeyOf(r) === k);
         const done = (storeOwnedState.get(k) || (finishedSet.has(k) ? 'done' : null)) === 'done';
-        if (rec && currentFileName === rec.name) { alert('Este libro está cargado en el reproductor. Ciérralo o cambia de libro primero.'); return; }
-        const t = rec ? getProgressTime(rec.name) : 0;
-        const mm = rec && rec.data ? metaMem.get(metaKey(rec.data)) : null, dur = mm ? mm.duration : null;
+        const name = rec ? rec.name : it.f.name;
+        if (currentFileName === name) { alert('Este libro está cargado en el reproductor. Ciérralo o cambia de libro primero.'); return; }
+        const cp = rec ? null : cloudProgress(name);
+        const t = rec ? getProgressTime(name) : cp.t;
+        const mm = rec && rec.data ? metaMem.get(metaKey(rec.data)) : null, dur = rec ? (mm ? mm.duration : null) : (cp.d || it.duration || null);
         if (!done) {
-            if (rec && t > 0 && !isFinished(t, dur) && !confirm('Tienes este libro empezado. Al marcarlo como escuchado se pondrá tu progreso al final. ¿Continuar?')) return;
+            if (t > 0 && !isFinished(t, dur) && !confirm('Tienes este libro empezado. Al marcarlo como escuchado se pondrá tu progreso al final. ¿Continuar?')) return;
             markFinished(k);
-            if (rec && dur) setBookProgress(rec.name, dur);
+            if (dur && (rec || t > 0)) setBookProgress(name, dur);
         } else {
-            if (rec && t > 0 && (isFinished(t, dur) || !dur) && !confirm('Al quitar la marca, el progreso de este libro volverá a cero. ¿Continuar?')) return;
+            if (t > 0 && (isFinished(t, dur) || !dur) && !confirm('Al quitar la marca, el progreso de este libro volverá a cero. ¿Continuar?')) return;
             unmarkFinished(k);
-            if (rec && t > 0 && (isFinished(t, dur) || !dur)) setBookProgress(rec.name, 0);
+            if (t > 0 && (isFinished(t, dur) || !dur)) setBookProgress(name, 0);
         }
         await renderStore(); displayLibrary(); paintFinBtn(it);
     }
@@ -4027,6 +4080,7 @@ body.has-store #store-status{min-height:1.3em}
         const body = document.getElementById('st-body');
         storeOwnedSet = await storeOwned();
         if (tok !== storeRenderTok) return;
+        storeItems.forEach(paintStoreDot);
         const q = document.getElementById('st-q').value.toLowerCase().trim();
         // solo se cargan los datos de las tarjetas que están (o están a punto de estar) en pantalla;
         // si se sale de pantalla antes de que le toque el turno, se descarta y se reintenta al volver a verse
@@ -4386,7 +4440,7 @@ body.has-store #store-status{min-height:1.3em}
     }
 
     // Una sola descarga parcial por libro: de ahí salen la portada y los capítulos
-    const storeAnalysis = {};
+    const storeAnalysis = {}, storeInfoMem = {};
     function analyzeOnce(it, force) {
         const k = ik(it);
         if (force) delete storeAnalysis[k];
@@ -4419,6 +4473,9 @@ body.has-store #store-status{min-height:1.3em}
             chapters = id3Chapters(bytes) || { has: null };
             try { duration = mp3Duration(bytes, total); } catch (e) {}
         }
+        let info = null;
+        try { if (blob) info = fourcc(bytes, 4) === 'ftyp' ? mp4Info(new Uint8Array(await blob.arrayBuffer())) : await id3Info(blob); } catch (e) { D('datos: ' + (e && e.message || e)); }
+        if (info) storeInfoMem[ik(it)] = info;
         if (!blob) return { cover: null, chapters, duration };
         // 2) analiza lo descargado
         let meta = {};
@@ -4727,7 +4784,7 @@ body.has-store #store-status{min-height:1.3em}
     async function viewCover(name, shown) {
         const o = document.createElement('div');
         o.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#000e;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px';
-        o.innerHTML = '<img alt="Carátula ampliada" style="width:96vw;height:80vh;object-fit:contain"><div style="color:#aaa;font-size:.8rem">Cargando en alta calidad…</div>';
+        o.innerHTML = '<img alt="Carátula ampliada" style="width:calc(96vw / var(--z, 1));height:calc(80vh / var(--z, 1));object-fit:contain"><div style="color:#aaa;font-size:.8rem">Cargando en alta calidad…</div>';
         const img = o.firstChild, msg = o.lastChild; img.src = shown; window._viewing = o;
         o.onclick = () => { o.remove(); if (window._viewing === o) window._viewing = null; };
         document.body.appendChild(o);
@@ -4752,6 +4809,81 @@ body.has-store #store-status{min-height:1.3em}
         if (m && sh._it) viewCover(sh._it.f.name, m[1]);
     });
 
+    // Sinopsis y demás datos guardados dentro del archivo (M4A/M4B)
+    function mp4Info(b) {
+        const boxes = (a, e) => { const r = []; let p = a; while (p + 8 <= e) { let sz = u32(b, p), h = 8; if (sz === 1) { sz = u32(b, p + 8) * 4294967296 + u32(b, p + 12); h = 16; } else if (!sz) sz = e - p; if (sz < h) break; r.push({ t: fourcc(b, p + 4), a: p + h, e: Math.min(e, p + sz) }); p += sz; } return r; };
+        const find = (x, t) => x && boxes(x.t === 'meta' ? x.a + 4 : x.a, x.e).find(y => y.t === t);
+        const moov = boxes(0, b.length).find(x => x.t === 'moov'); if (!moov) return {};
+        const meta = find(find(moov, 'udta'), 'meta') || find(moov, 'meta');
+        const ilst = find(meta, 'ilst'); if (!ilst) return {};
+        const dec = new TextDecoder(), raw = {};
+        boxes(ilst.a, ilst.e).forEach(x => {
+            const kids = boxes(x.a, x.e), data = kids.find(k => k.t === 'data');
+            if (!data || u32(b, data.a) !== 1) return;   // solo texto
+            let key = x.t;
+            const nm = kids.find(k => k.t === 'name');
+            if (key === '----' && nm) key = dec.decode(b.subarray(nm.a + 4, nm.e)).toUpperCase();
+            raw[key] = dec.decode(b.subarray(data.a + 8, data.e)).trim();
+        });
+        const pick = (...k) => k.map(x => raw[x]).find(Boolean) || '';
+        const long = [raw.ldes, raw.desc, raw['\u00a9cmt'], raw['\u00a9des'], raw.DESCRIPTION, raw.SYNOPSIS].filter(Boolean).sort((x, y) => y.length - x.length)[0] || '';
+        return { synopsis: long, narrator: pick('\u00a9nrt', 'NARRATOR', '\u00a9wrt'), year: pick('\u00a9day').slice(0, 4), genre: pick('\u00a9gen', 'GENRE'),
+                 publisher: pick('\u00a9pub', 'PUBLISHER'), language: pick('LANGUAGE'), series: pick('SERIES', '\u00a9mvn'), copyright: pick('cprt') };
+    }
+    function id3Info(blob) {
+        return new Promise(res => {
+            try {
+                jsmediatags.read(blob, {
+                    onSuccess: r => {
+                        const t = r.tags || {}, txt = f => { const v = t[f] && t[f].data; return typeof v === 'string' ? v : (v && (v.text || v.data)) || ''; };
+                        const c = t.comment, com = typeof c === 'string' ? c : (c && c.text) || '';
+                        res({ synopsis: com, narrator: txt('TCOM'), year: String(t.year || '').slice(0, 4), genre: t.genre || '', publisher: txt('TPUB'), language: txt('TLAN'), copyright: txt('TCOP') });
+                    },
+                    onError: () => res(null)
+                });
+            } catch (e) { res(null); }
+        });
+    }
+    async function getStoreInfo(it) {
+        const key = 'storeInfo1:' + ik(it);
+        try { const c = await dbGet('settings', key); if (c && c.value) return c.value; } catch (e) {}
+        try {
+            await analyzeOnce(it, false);
+            const v = storeInfoMem[ik(it)];
+            if (v) { dbPut('settings', { key, value: v }).catch(() => {}); return v; }
+        } catch (e) { console.warn('Datos del libro:', e); }
+        return null;
+    }
+    async function paintMore(it) {
+        const box = document.getElementById('st-more');
+        box.textContent = 'Leyendo los datos del archivo...';
+        const info = await getStoreInfo(it);
+        const chapters = await getStoreChapterList(it);
+        if (storeSheetIt !== it) return;
+        box.textContent = '';
+        const section = (title, open) => {
+            const d = document.createElement('details'), s = document.createElement('summary');
+            d.open = open; s.textContent = title; d.appendChild(s); box.appendChild(d); return d;
+        };
+        const line = (d, a, b) => {
+            const row = document.createElement('div'); row.className = 'st-line';
+            [a, b].forEach(x => { const s = document.createElement('span'); s.textContent = x; row.appendChild(s); });
+            d.appendChild(row);
+        };
+        const i = info || {};
+        const syn = section('SINOPSIS', true), p = document.createElement('p');
+        const html = String(i.synopsis || '').replace(/<br\s*\/?>|<\/p>/gi, '\n');
+        p.textContent = new DOMParser().parseFromString(html, 'text/html').body.textContent.trim() || (info ? 'Este archivo no trae sinopsis.' : 'No se han podido leer los datos.');
+        syn.appendChild(p);
+        const rows = [['Narrador', i.narrator], ['Año', i.year], ['Género', i.genre], ['Editorial', i.publisher], ['Serie', i.series], ['Idioma', i.language],
+                      ['Duración', it.duration ? fmtRemaining(it.duration) : ''], ['Formato', (it.f.name.split('.').pop() || '').toUpperCase()], ['Copyright', i.copyright]].filter(r => r[1]);
+        const det = section('DETALLES', false); rows.forEach(r => line(det, r[0], r[1]));
+        const clock = t => { t = Math.floor(t); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60); return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(t % 60).padStart(2, '0'); };
+        const ch = section('CAPÍTULOS' + (chapters && chapters.length ? ' (' + chapters.length + ')' : ''), false);
+        if (chapters && chapters.length) chapters.forEach(c => line(ch, c.name, clock(c.time)));
+        else line(ch, chapters ? 'Este archivo no trae capítulos.' : 'No se han podido leer los capítulos.', '');
+    }
+
     function openDetail(it) {
         const sh = document.getElementById('st-sheet'); sh.style.display = 'flex';
         sh.querySelector('.st-cover').style.backgroundImage = coverUrl(it);
@@ -4772,6 +4904,8 @@ body.has-store #store-status{min-height:1.3em}
         const b = document.getElementById('st-dl'), has = storeOwnedSet.includes(ik(it));
         b.disabled = has; setDlBtn(b, has ? 'EN TU BIBLIOTECA ✓' : 'DESCARGAR');
         storeSheetIt = it;
+        sh.querySelector('.st-sheetbox').scrollTop = 0;
+        paintMore(it);
         sh._it = it; paintColor(it, sh, true); paintFinBtn(it);
         it._hdFail = false; loadHdCover(it);   // al mirar la ficha, su carátula buena se baja ya
         const infoEl = sh.querySelector('.st-di');
@@ -5414,6 +5548,8 @@ function renderRemote(keys) {
         await loadCanon();   // nunca se pinta una tarjeta antes de saber qué carátulas hay guardadas
         if (gen !== remoteGen) return;
         const here = hereKeys, all = new Map();
+        const own = new Set(storeOwnedSet);
+        storeItems.forEach(it => { if (!own.has(ik(it)) && !here.has(it.f.name)) { storeCloudState(it); paintStoreDot(it); } });
         progressMem.forEach((t, n) => all.set(n, { n, t, s: progressSaved.get(n) || 0, d: syncDur(n) }));
         Object.values(_sy.map).forEach(v => { const l = all.get(v.n); if (!l || v.s > l.s) all.set(v.n, v); else if (!l.d) l.d = v.d; });
         const items = [...all.values()].filter(v => !here.has(v.n) && v.t >= 2 && !isFinished(v.t, v.d)).sort((a, b) => b.s - a.s);
