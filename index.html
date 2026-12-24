@@ -4725,7 +4725,7 @@ body.has-store #store-status{min-height:1.3em}
                 if (vivos.size > 3 && !(sbId === ik(it))) pwCache.delete(ik(it));   // en memoria solo los últimos; el resto queda en disco
             }
             // libros terminados o descargados: se libera su espacio
-            storeItems.forEach(it => { if (!vivos.has(ik(it))) { pwCache.delete(ik(it)); db.transaction(['settings'], 'readwrite').objectStore('settings').delete('pw1:' + ik(it)); } });
+            storeItems.forEach(it => { if (!vivos.has(ik(it)) && ik(it) !== sagaWarm) { pwCache.delete(ik(it)); db.transaction(['settings'], 'readwrite').objectStore('settings').delete('pw1:' + ik(it)); } });
         } catch (e) { console.warn('prewarm', e); }
         finally { pwRunning = false; }
     }
@@ -5135,7 +5135,7 @@ body.has-store #store-status{min-height:1.3em}
 
 
     // ===== Sagas numeradas: al 90 % se descarga el siguiente libro y al terminar empieza solo =====
-    const sagaPre = new Set(); let _autoPlayName = null;
+    const sagaPre = new Set(); let _autoPlayName = null, sagaWarm = null;
     const bookKeyOf = r => (r.origName || r.name) + '|' + ((r.data && r.data.size) || 0);
     function allLocalBooks() {
         return new Promise(res => {
@@ -5147,7 +5147,10 @@ body.has-store #store-status{min-height:1.3em}
     // Siguiente libro de la misma saga (mismo autor y mismo número de saga, siguiente en X.Y.Z); null si no hay
     async function sagaNext(curName) {
         const recs = await allLocalBooks();
-        const cur = recs.find(r => r.name === curName); if (!cur) return null;
+        // también vale un libro que se está escuchando desde la nube, sin descargar
+        const sit = currentBookFile && currentBookFile._stream && currentBookFile.name === curName ? currentBookFile._stream.it : null;
+        const cur = recs.find(r => r.name === curName) || (sit ? { name: curName, data: { size: sit.f.size } } : null);
+        if (!cur) return null;
         const pool = new Map();
         storeItems.forEach(it => { if (it.ser != null) pool.set(ik(it), { key: ik(it), it, a: normT(it.author || ''), ser: it.ser, idx: it.idx, sub: it.sub || 0 }); });
         recs.forEach(r => {
@@ -5180,7 +5183,13 @@ body.has-store #store-status{min-height:1.3em}
         sagaPre.add(name);
         try {
             const nx = await sagaNext(name);
-            if (nx && !nx.rec) sagaDownload(nx, () => setTimeout(() => sagaPre.delete(name), 60000));
+            if (nx && !nx.rec && !(await localBookRecord(name))) {
+                // escuchando en la nube: solo se prepara el arranque del siguiente, sin descargarlo entero
+                if (nx.it && nx.it.f.msgId) { sagaWarm = ik(nx.it); await prewarmBook(nx.it, 0, nx.it.duration || 0); }
+            }
+            else if (nx && !nx.rec) sagaDownload(nx, () => setTimeout(() => sagaPre.delete(name), 60000));
+            // si la tienda aún no está cargada, se carga y se vuelve a intentar
+            else if (!nx && !storeItems.length && storeList.length) { loadStore(); setTimeout(() => sagaPre.delete(name), 20000); }
         } catch (e) { sagaPre.delete(name); }
     }
     audio.addEventListener('timeupdate', () => {
@@ -5196,6 +5205,13 @@ body.has-store #store-status{min-height:1.3em}
         const start = rec => { if (currentFileName !== name) return; timerMsg.textContent = ''; _autoPlayName = rec.name; processAudioFile(rec.data); };
         if (nx.rec) return start(nx.rec);
         if (!nx.it) return;
+        // aún no está descargado: empieza ya desde la nube mientras la descarga sigue
+        if (nx.it.f.msgId && navigator.serviceWorker && navigator.serviceWorker.controller) {
+            if (await localBookRecord(name)) sagaDownload(nx);   // solo se descarga entero si el anterior lo estaba
+            if (currentFileName !== name) return;
+            _autoPlayName = nx.it.f.name;
+            return playStream(nx.it);
+        }
         timerMsg.textContent = 'Descargando el siguiente libro de la saga…';
         sagaDownload(nx);
         for (let i = 0; i < 600 && currentFileName === name; i++) {      // espera hasta ~15 min a que termine la descarga
