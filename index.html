@@ -5559,12 +5559,9 @@ audio.addEventListener('pause', () => { if (_sy.on && Object.keys(_sy.dirty).len
 <style>
 #net-pill{position:fixed;top:calc(6px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:9000;pointer-events:none;background:#121214;border:1px solid rgba(255,255,255,.08);border-radius:99px;padding:3px 10px;font-size:.66rem;color:#aaa;white-space:nowrap}
 #net-pill:empty{display:none}
-#local-box{margin:6px 4px;flex-shrink:0;font-size:.8rem;text-align:left}
-#local-box .local-grid{display:flex;flex-wrap:wrap;gap:16px;padding:10px 8px}
+#local-box{flex-shrink:0;text-align:left}
 .player-active #local-box{display:none}
-#local-box summary{color:var(--color-principal);font-weight:700;letter-spacing:2px;padding:6px}
 #local-box button{display:block;width:100%;background:#121214;color:#eee;border:0;border-radius:10px;padding:9px 12px;margin-top:5px}
-#local-box summary{color:var(--color-principal);font-weight:700;letter-spacing:2px;padding:6px}
 #st-body .local-tag,.remote-card .local-tag{position:absolute;left:6px;bottom:6px;z-index:4;pointer-events:none;background:#121214;color:var(--color-principal);border-radius:6px;padding:3px 6px;font-size:.6rem;font-weight:700}
 .remote-card .book-thumb.con-local .cloud-tag{display:none}
 </style>
@@ -5622,8 +5619,8 @@ audio.addEventListener('pause', () => { if (_sy.on && Object.keys(_sy.dirty).len
     const boton = document.createElement('button'); boton.className = 'cfg-go sec';
     boton.textContent = 'Vincular carpeta local (Audioteca)';
     document.getElementById('tg-sync-btn').after(boton);
-    const caja = document.createElement('details'); caja.id = 'local-box'; caja.hidden = true; caja.open = true;   // a la vista sin tener que desplegarla
-    document.getElementById('library-list').after(caja);
+    const caja = document.createElement('div'); caja.className = 'st-row'; caja.id = 'local-box'; caja.hidden = true; caja.open = true;   // a la vista sin tener que desplegarla
+    document.getElementById('store-section').after(caja);   // abajo del todo
     let carpeta = null;
 
     async function recorrer(dir, n = 0) {
@@ -5672,7 +5669,7 @@ audio.addEventListener('pause', () => { if (_sy.on && Object.keys(_sy.dirty).len
     async function vestir(card) {
         const h = card._h, p = parseStoreName(h.name);
         try {
-            const m = await getBookMeta(await h.getFile());
+            const m = h.meta ? h.meta() : await getBookMeta(await h.getFile());   // en la APK la carátula la lee Android
             // si el nombre ya es «Autor - Título» manda el nombre; si no, las etiquetas del archivo
             const porNombre = h.name.includes(' - ');
             const autor = porNombre ? p.author : (m.artist || p.author);
@@ -5707,10 +5704,10 @@ audio.addEventListener('pause', () => { if (_sy.on && Object.keys(_sy.dirty).len
         // fuera: lo que ya está en la tienda (tarjeta marcada) o en la biblioteca descargada
         const solo = aviso ? [] : archivos.filter(h => !enBiblio.has(clave(h.name)) && !enTienda(h.name));
         caja.hidden = !aviso && archivos.length > 0 && !solo.length;
-        const t = document.createElement('summary');
-        t.textContent = aviso || (storeItems.length ? 'SOLO EN ESTE DISPOSITIVO (' : 'CARPETA LOCAL, SIN CATÁLOGO (') + solo.length + ')';
+        const t = document.createElement('h4');
+        t.textContent = aviso || (storeItems.length ? 'Solo en este dispositivo' : 'En este dispositivo');
         caja.append(t);
-        const rejilla = document.createElement('div'); rejilla.className = 'local-grid';
+        const rejilla = document.createElement('div'); rejilla.className = 'st-scroll';
         solo.sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true })).forEach(h => {
             const card = tarjetaLocal(h); rejilla.append(card);
             const t = progressMem.get(h.name);
@@ -5741,7 +5738,33 @@ audio.addEventListener('pause', () => { if (_sy.on && Object.keys(_sy.dirty).len
         const b = document.createElement('button'); b.textContent = 'Permitir acceso a la carpeta';
         b.onclick = async () => { if (await carpeta.requestPermission({ mode: 'read' }) === 'granted') escanear(); };
         caja.append(b); caja.open = true;
+        // el primer toque en cualquier sitio pide el permiso, sin tener que bajar hasta el botón
+        document.addEventListener('click', async e => {
+            e.preventDefault(); e.stopPropagation();
+            try { if (await carpeta.requestPermission({ mode: 'read' }) === 'granted') escanear(); }
+            catch (err) { console.warn(err); }
+        }, { capture: true, once: true });
     }
+    // Dentro de la APK: Android recuerda la carpeta y no vuelve a pedir permiso
+    function iniciarAPK() {
+        boton.textContent = 'Vincular carpeta local (Audioteca)';
+        boton.onclick = () => window.AndroidFolder.pick();
+        window.onAndroidFolder = nombres => {
+            local.clear(); archivos.length = 0;
+            nombres.forEach((name, i) => {
+                const h = { name, meta: () => JSON.parse(window.AndroidFolder.meta(i)), queryPermission: async () => 'granted',
+                    getFile: async () => {
+                        const r = await fetch('https://audioteca.local/' + i);
+                        if (!r.ok) throw new Error('No se pudo leer');
+                        return new File([await r.blob()], name, { lastModified: 0 });
+                    } };
+                local.set(clave(name), h); archivos.push(h);
+            });
+            lista = true; window.renderRemote();
+        };
+        const t = setInterval(() => { if (db) { clearInterval(t); window.AndroidFolder.scan(); } }, 300);
+    }
+    if (window.AndroidFolder) setTimeout(iniciarAPK);   // después de preparar el botón del navegador
     // Alternativa sin showDirectoryPicker: selector de archivos normal (dura mientras la app siga abierta)
     const selector = Object.assign(document.createElement('input'), { type: 'file', multiple: true, accept: 'audio/*,.m4b,.m4a,.mp3', hidden: true });
     document.body.appendChild(selector);
