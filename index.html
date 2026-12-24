@@ -8,20 +8,6 @@
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <script>
-    // En móviles la app se ve al 125 % sin tocar el zoom del navegador (se estrecha el ancho de página)
-    (() => {
-        const meta = document.querySelector('meta[name="viewport"]'), original = meta.content;
-        const ajustar = () => {
-            const ancho = screen.width;
-            meta.content = Math.min(screen.width, screen.height) < 600
-                ? original.replace(/width=[^,]+/, 'width=' + Math.round(ancho / 1.25)).replace(/,?\s*(initial|minimum|maximum)-scale=[^,]+/g, '')
-                : original;
-        };
-        ajustar();
-        screen.orientation?.addEventListener('change', ajustar);
-    })();
-    </script>
     <title>Audiobook Pro</title>
     <link rel="manifest" id="manifiesto">
     <script>
@@ -5423,7 +5409,7 @@ async function syncPull() {
 let remoteStoreAsked = false, remoteGen = 0;
 const remoteCache = new Map();   // nombre -> tarjeta ya pintada
 // Clave de emparejamiento: sin extensión de audio, tildes unificadas, espacios simples y minúsculas
-const claveLibro = n => String(n || '').normalize('NFC').replace(/\.(m4b|m4a|mp3|aac|ogg|opus|flac|wav)$/i, '').replace(/[_\s]+/g, ' ').trim().toLowerCase();
+const claveLibro = n => String(n || '').normalize('NFC').replace(/\.(m4b|m4a|mp3|aac|ogg|opus|flac|wav)$/i, '').replace(/\s+/g, ' ').trim().toLowerCase();
 function renderRemote(keys) {
     const list = document.getElementById('library-list'); if (!list || !db) return;
     const gen = ++remoteGen;
@@ -5559,11 +5545,11 @@ audio.addEventListener('pause', () => { if (_sy.on && Object.keys(_sy.dirty).len
 <style>
 #net-pill{position:fixed;top:calc(6px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:9000;pointer-events:none;background:#121214;border:1px solid rgba(255,255,255,.08);border-radius:99px;padding:3px 10px;font-size:.66rem;color:#aaa;white-space:nowrap}
 #net-pill:empty{display:none}
-#local-box{flex-shrink:0;text-align:left}
-.player-active #local-box{display:none}
-#local-box button{display:block;width:100%;background:#121214;color:#eee;border:0;border-radius:10px;padding:9px 12px;margin-top:5px}
+#local-box{text-align:left;margin:6px 4px;max-height:35vh;overflow-y:auto;flex-shrink:0;font-size:.8rem}
+#local-box summary{color:var(--color-principal);font-weight:700;letter-spacing:2px;padding:6px}
 #st-body .local-tag,.remote-card .local-tag{position:absolute;left:6px;bottom:6px;z-index:4;pointer-events:none;background:#121214;color:var(--color-principal);border-radius:6px;padding:3px 6px;font-size:.6rem;font-weight:700}
 .remote-card .book-thumb.con-local .cloud-tag{display:none}
+#local-box button{display:block;width:100%;text-align:left;background:#121214;color:#eee;border:0;border-radius:10px;padding:9px 12px;margin-top:5px}
 </style>
 <script>
 // ══ Modo híbrido: carpeta local + cola offline + sincronización ══
@@ -5619,8 +5605,8 @@ audio.addEventListener('pause', () => { if (_sy.on && Object.keys(_sy.dirty).len
     const boton = document.createElement('button'); boton.className = 'cfg-go sec';
     boton.textContent = 'Vincular carpeta local (Audioteca)';
     document.getElementById('tg-sync-btn').after(boton);
-    const caja = document.createElement('div'); caja.className = 'st-row'; caja.id = 'local-box'; caja.hidden = true; caja.open = true;   // a la vista sin tener que desplegarla
-    document.getElementById('store-section').after(caja);   // abajo del todo
+    const caja = document.createElement('details'); caja.id = 'local-box'; caja.hidden = true; caja.open = true;   // a la vista sin tener que desplegarla
+    document.getElementById('library-list').before(caja);
     let carpeta = null;
 
     async function recorrer(dir, n = 0) {
@@ -5660,60 +5646,18 @@ audio.addEventListener('pause', () => { if (_sy.on && Object.keys(_sy.dirty).len
         document.getElementById('st-sheet').style.display = 'none';
         await processAudioFile(f);
     };
-    // ── Tarjetas normales para lo que solo está en este dispositivo ──
-    const tarjetas = new WeakMap();
-    let cola = Promise.resolve();   // las carátulas se leen de una en una para no atascar el móvil
-    function rotular(card, titulo, autor) {
-        card.children[1].replaceChildren(stLine(titulo.toUpperCase(), false), stLine(autor.toUpperCase(), true));
-    }
-    async function vestir(card) {
-        const h = card._h, p = parseStoreName(h.name);
-        try {
-            const m = h.meta ? h.meta() : await getBookMeta(await h.getFile());   // en la APK la carátula la lee Android
-            // si el nombre ya es «Autor - Título» manda el nombre; si no, las etiquetas del archivo
-            const porNombre = h.name.includes(' - ');
-            const autor = porNombre ? p.author : (m.artist || p.author);
-            rotular(card, porNombre ? card._titulo : (m.title || card._titulo), autor);
-            if (m.cover) {
-                const u = await shrinkCover(m.cover, 256) || m.cover, th = card.firstChild;
-                th.style.backgroundImage = 'url(' + u + ')';
-                th.querySelector('.material-icons')?.remove();
-                paintColor({ f: { name: h.name }, cover: u }, card);
-            }
-        } catch (e) { console.warn(e); }
-    }
-    const vista = new IntersectionObserver(es => es.forEach(e => {
-        if (!e.isIntersecting) return;
-        vista.unobserve(e.target); cola = cola.then(() => vestir(e.target));
-    }), { rootMargin: '200px' });
-    function tarjetaLocal(h) {
-        let card = tarjetas.get(h);
-        if (!card) {
-            card = document.createElement('div'); card.className = 'book-card'; card._h = h;
-            card.innerHTML = '<div class="book-thumb"><i class="material-icons">headphones</i></div><div class="book-label"></div><div class="book-progress"><div class="bp-track"><div class="bp-fill"></div></div><div class="bp-text"><span class="bp-pct"></span><span class="bp-left"></span></div></div>';
-            const p = parseStoreName(h.name);
-            card._titulo = p.title + (p.note ? ' (' + String(p.note).replace(/^\(|\)$/g, '') + ')' : '');
-            rotular(card, card._titulo, p.author);
-            card.firstChild.onclick = () => abrir(h).catch(() => alert('No se pudo abrir el archivo. Vuelve a vincular la carpeta.'));
-            tarjetas.set(h, card); vista.observe(card);
-        }
-        return card;
-    }
     function pinta(aviso) {
         caja.replaceChildren();
         // fuera: lo que ya está en la tienda (tarjeta marcada) o en la biblioteca descargada
         const solo = aviso ? [] : archivos.filter(h => !enBiblio.has(clave(h.name)) && !enTienda(h.name));
         caja.hidden = !aviso && archivos.length > 0 && !solo.length;
-        const t = document.createElement('h4');
-        t.textContent = aviso || (storeItems.length ? 'Solo en este dispositivo' : 'En este dispositivo');
+        const t = document.createElement('summary');
+        t.textContent = aviso || (storeItems.length ? 'SOLO EN ESTE DISPOSITIVO (' : 'CARPETA LOCAL, SIN CATÁLOGO (') + solo.length + ')';
         caja.append(t);
-        const rejilla = document.createElement('div'); rejilla.className = 'st-scroll';
         solo.sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true })).forEach(h => {
-            const card = tarjetaLocal(h); rejilla.append(card);
-            const t = progressMem.get(h.name);
-            if (t >= 2) setCardProgress(card, t, syncDur(h.name) || null);
+            const b = document.createElement('button'); b.textContent = h.name.replace(/\.[^.]+$/, '');
+            b.onclick = () => abrir(h).catch(() => alert('No se pudo abrir el archivo. Vuelve a vincular la carpeta.')); caja.append(b);
         });
-        caja.append(rejilla);
     }
     function refrescar() {
         marcarTodo();
@@ -5738,52 +5682,9 @@ audio.addEventListener('pause', () => { if (_sy.on && Object.keys(_sy.dirty).len
         const b = document.createElement('button'); b.textContent = 'Permitir acceso a la carpeta';
         b.onclick = async () => { if (await carpeta.requestPermission({ mode: 'read' }) === 'granted') escanear(); };
         caja.append(b); caja.open = true;
-        // el primer toque en cualquier sitio pide el permiso, sin tener que bajar hasta el botón
-        document.addEventListener('click', async e => {
-            e.preventDefault(); e.stopPropagation();
-            try { if (await carpeta.requestPermission({ mode: 'read' }) === 'granted') escanear(); }
-            catch (err) { console.warn(err); }
-        }, { capture: true, once: true });
     }
-    // Dentro de la APK: Android recuerda la carpeta y no vuelve a pedir permiso
-    function iniciarAPK() {
-        boton.textContent = 'Vincular carpeta local (Audioteca)';
-        boton.onclick = () => window.AndroidFolder.pick();
-        window.onAndroidFolder = nombres => {
-            local.clear(); archivos.length = 0;
-            nombres.forEach((name, i) => {
-                const h = { name, meta: () => JSON.parse(window.AndroidFolder.meta(i)), queryPermission: async () => 'granted',
-                    getFile: async () => {
-                        const r = await fetch('https://audioteca.local/' + i);
-                        if (!r.ok) throw new Error('No se pudo leer');
-                        return new File([await r.blob()], name, { lastModified: 0 });
-                    } };
-                local.set(clave(name), h); archivos.push(h);
-            });
-            lista = true; window.renderRemote();
-        };
-        const t = setInterval(() => { if (db) { clearInterval(t); window.AndroidFolder.scan(); } }, 300);
-    }
-    if (window.AndroidFolder) setTimeout(iniciarAPK);   // después de preparar el botón del navegador
-    // Alternativa sin showDirectoryPicker: selector de archivos normal (dura mientras la app siga abierta)
-    const selector = Object.assign(document.createElement('input'), { type: 'file', multiple: true, accept: 'audio/*,.m4b,.m4a,.mp3', hidden: true });
-    document.body.appendChild(selector);
-    if (!window.showDirectoryPicker) boton.textContent = 'Elegir audiolibros del dispositivo';
-    selector.onchange = () => {
-        const elegidos = [...selector.files].filter(f => /\.(m4b|m4a|mp3|aac|ogg|opus|flac|wav)$/i.test(f.name));
-        if (!elegidos.length) return;
-        local.clear(); archivos.length = 0;
-        elegidos.forEach(f => {
-            const h = { name: f.name, getFile: async () => f, queryPermission: async () => 'granted' };
-            local.set(clave(f.name), h); archivos.push(h);
-        });
-        selector.value = '';
-        lista = true; caja.open = true;
-        document.getElementById('st-cfg').click();
-        window.renderRemote();
-    };
     boton.onclick = async () => {
-        if (!window.showDirectoryPicker) return selector.click();   // sin acceso a carpetas: elegir archivos
+        if (!window.showDirectoryPicker) return alert('Este navegador no permite vincular carpetas. Actualiza Chrome.');
         try { carpeta = await showDirectoryPicker({ mode: 'read' }); } catch (e) { return; }
         await dbPut('settings', { key: 'carpetaLocal', value: carpeta }).catch(console.warn);
         document.getElementById('st-cfg').click();
@@ -5795,24 +5696,6 @@ audio.addEventListener('pause', () => { if (_sy.on && Object.keys(_sy.dirty).len
         const h = local.get(clave(it.f.name));
         if (h) try { return await abrir(h, it.f.name); } catch (e) { console.warn(e); }
         return stream(it);
-    };
-    // Con el archivo en la carpeta, no se usa Telegram: la ficha solo ofrece escuchar (sin descarga)
-    const ficha = window.openDetail;
-    window.openDetail = it => {
-        ficha(it);
-        const si = local.has(clave(it.f.name));
-        document.getElementById('st-dl').style.display = si ? 'none' : '';
-        if (si) document.getElementById('st-play').style.display = '';
-    };
-    // ni precarga desde Telegram
-    const precalentar = window.prewarmBook;
-    window.prewarmBook = async (it, t, dur) => { if (!local.has(clave(it.f.name))) return precalentar(it, t, dur); };
-    // ni descarga del siguiente de la saga si ya está en la carpeta
-    const siguiente = window.sagaNext;
-    window.sagaNext = async nombre => {
-        const nx = await siguiente(nombre), h = nx && !nx.rec && nx.it && local.get(clave(nx.it.f.name));
-        if (h) try { nx.rec = { name: nx.it.f.name, data: new File([await h.getFile()], nx.it.f.name) }; } catch (e) { console.warn(e); }
-        return nx;
     };
     // las tarjetas «en la nube» también abren la copia local, aunque no haya catálogo cargado
     document.addEventListener('click', e => {
