@@ -982,7 +982,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 .st-row h4{display:flex;align-items:center}
 .st-live{margin-left:auto;padding-left:8px;font-size:20px;color:var(--color-principal)}
 .st-tag{margin-right:8px;font-size:.5rem;font-weight:900;letter-spacing:1.5px;text-transform:uppercase;color:var(--color-principal);border:1px solid var(--color-principal);border-radius:8px;padding:1px 6px;vertical-align:middle;opacity:.9}
-.st-scroll{display:flex;gap:14px;overflow-x:auto;padding:12px 6px 5px 0;margin-top:-7px;scrollbar-width:none}
+.st-scroll{display:flex;gap:14px;overflow-x:auto;padding:12px 9px 5px 0;margin-top:-7px;scrollbar-width:none}
 .st-scroll .book-card{flex:none}
 .st-scroll::-webkit-scrollbar{display:none}
 .st-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:clamp(10px,3vw,20px);padding:10px 0;justify-items:center;align-items:start}
@@ -1046,6 +1046,7 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 @keyframes stShim{from{background-position:120% 0}to{background-position:-120% 0}}
 @media (prefers-reduced-motion:reduce){#st-body .book-thumb.st-skel::after{animation:none}}
 #st-body .book-card .st-own{z-index:2}
+#st-body .st-grid{padding:8px 9px 0 0}
 /* Aparición orgánica de la tienda (solo la primera vez): filas y tarjetas en cascada */
 @keyframes stRise{from{opacity:0;transform:translateY(18px) scale(.97);filter:blur(4px)}to{opacity:1;transform:none;filter:blur(0)}}
 @keyframes stHead{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
@@ -1106,8 +1107,8 @@ body.has-store #store-status{min-height:1.3em}
 @keyframes dotPop{0%{opacity:0;scale:.2}50%{opacity:1;scale:1.18}72%{scale:.94}87%{scale:1.04}100%{opacity:1;scale:1}}
 #st-body.st-anim .st-row .book-card :is(.status-dot,.cloud-tag,.reset-btn-mini){animation:dotPop 1.1s ease-in-out backwards;animation-delay:calc(var(--rd,0s) + var(--cd,0s) + .85s)}
 @media (prefers-reduced-motion:reduce){#st-body.st-anim .st-row .book-card :is(.status-dot,.cloud-tag,.reset-btn-mini){animation:none}}
-#st-body.st-anim .book-thumb:not(.st-skel)::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(105deg,transparent 35%,rgba(255,236,200,.35) 50%,transparent 65%) no-repeat;transform:translateX(-120%);animation:libPage .9s ease-out forwards;animation-delay:calc(var(--rd,0s) + var(--cd,0s) + .45s)}
-#st-body.st-anim .book-thumb{position:relative;overflow:hidden}
+#st-body.st-anim .book-thumb:not(.st-skel)::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(105deg,transparent 42%,rgba(255,236,200,.35) 50%,transparent 58%) no-repeat 100% 0/300% 100%;animation:stBrillo .9s ease-out forwards;animation-delay:calc(var(--rd,0s) + var(--cd,0s) + .45s)}
+@keyframes stBrillo{to{background-position:0 0}}
 
 </style>
     <style>
@@ -4096,6 +4097,23 @@ body.has-store #store-status{min-height:1.3em}
 
     let storeRenderTok = 0;
     let _storeSig = '';
+    function ponerCirculos() {
+        storeItems.forEach(it => {
+            const k = ik(it), st = storeOwnedState.get(k) || (finishedSet.has(k) ? 'done' : null);
+            (it._cards || []).forEach(card => {
+                const th = card.querySelector('.book-thumb'); if (!th) return;
+                let d = th.querySelector('.st-own');
+                if (!st) { if (d) d.remove(); return; }
+                const nuevo = !d;
+                if (nuevo) { d = document.createElement('div'); th.appendChild(d); }
+                const clase = 'status-dot st-own s-' + st;
+                if (d.className !== clase) d.className = clase;
+                if (st === 'doing') d.style.setProperty('--p', storeOwnedPct.get(k));
+                // la misma aparición que en "En escucha"
+                if (nuevo) d.animate([{ opacity: 0, scale: .2 }, { opacity: 1, scale: 1.18, offset: .5 }, { scale: .94, offset: .72 }, { scale: 1.04, offset: .87 }, { opacity: 1, scale: 1 }], { duration: 1100, easing: 'ease-in-out' });
+            });
+        });
+    }
     async function renderStore() {
         setTimeout(() => { loadAllThumbs(); loadAllHd(); }, 300);
         setTimeout(() => { if (typeof renderRemote === 'function') renderRemote(); }, 350);
@@ -4108,8 +4126,8 @@ body.has-store #store-status{min-height:1.3em}
         // si se sale de pantalla antes de que le toque el turno, se descarta y se reintenta al volver a verse
         // predicción: lo que se ve + las siguientes tarjetas de su fila + las primeras de las filas que están por llegar,
         // así parece que todo estaba cargado sin descargar la tienda entera
-        const sig = JSON.stringify([q, storeList.map(x => x.name), storeItems.map(i => [ik(i), i.title, i.author, i.sid, i.ser, i.idx, i.saga, i.note]), [...storeOwnedState], [...storeOwnedPct], finishedSet.size]);
-        if (sig === _storeSig && body.children.length) return;
+        const sig = JSON.stringify([q, storeList.map(x => x.name), storeItems.map(i => [ik(i), i.title, i.author, i.sid, i.ser, i.idx, i.saga, i.note]), [...storeOwnedState].filter(([k]) => storeOwnedSet.includes(k)), finishedSet.size]);
+        if (sig === _storeSig && body.children.length) { ponerCirculos(); return; }
         const prefetch = (c, near) => {
             const it = c._it; if (!it) return;
             if (it.cover) { warmCover(it); return; }
