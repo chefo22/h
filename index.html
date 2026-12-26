@@ -1002,6 +1002,10 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 .st-sheetbox>*{flex-shrink:0}
 .st-grip{width:40px;height:5px;border-radius:3px;background:#555;margin:-8px 0 10px}
 .st-meta{width:100%;margin-bottom:8px}
+.st-caps{font-size:.75rem;color:#bbb;text-align:left;margin-top:8px}
+.st-caps div{display:flex;justify-content:space-between;gap:12px;padding:7px 2px;border-top:1px solid #262626}
+.st-caps time{color:#777;flex-shrink:0}
+.st-caps p{text-align:center;color:#777;margin:4px 0}
 .st-meta summary{display:flex;justify-content:center;align-items:center;gap:4px;list-style:none;cursor:pointer;color:#888;font-size:.75rem;padding:6px}
 .st-meta summary::-webkit-details-marker{display:none}
 .st-meta summary i{font-size:18px;transition:transform .2s}
@@ -1142,7 +1146,7 @@ body.has-store #store-status{min-height:1.3em}
             <div class="st-cover"></div>
             <div class="st-ht st-dt" style="margin-top:10px"></div>
             <div class="st-ha st-da"></div>
-            <details class="st-meta"><summary>Detalles<i class="material-icons">expand_more</i></summary><div class="st-ha st-di"></div></details>
+            <details class="st-meta"><summary>Detalles<i class="material-icons">expand_more</i></summary><div class="st-ha st-di"></div><div class="st-caps"></div></details>
             <div class="st-ha" id="st-info" style="font-size:.72rem"></div>
             <div class="st-actions">
                 <button class="st-btn st-ib" id="st-dl" title="Descargar" aria-label="Descargar"><i class="material-icons">download</i></button>
@@ -4848,7 +4852,23 @@ body.has-store #store-status{min-height:1.3em}
 
     function openDetail(it) {
         const sh = document.getElementById('st-sheet'); sh.style.display = 'flex';
-        sh.querySelector('.st-meta').open = false;
+        const meta = sh.querySelector('.st-meta'), caps = meta.querySelector('.st-caps');
+        meta.open = false; caps.textContent = '';
+        // la lista de capítulos se pide solo al desplegar "Detalles"
+        meta.ontoggle = async () => {
+            if (!meta.open || caps.childElementCount) return;
+            const aviso = t => { const e = document.createElement('p'); e.textContent = t; caps.replaceChildren(e); };
+            aviso('Cargando capítulos…');
+            const lista = await getStoreChapterList(it);
+            if (storeSheetIt !== it) return;
+            if (!lista) return aviso('No se pudieron leer los capítulos.');
+            if (!lista.length) return aviso('Este libro no tiene capítulos.');
+            const hora = x => { x = Math.floor(x); const h = Math.floor(x / 3600), m = String(Math.floor(x / 60) % 60).padStart(h ? 2 : 1, '0'); return (h ? h + ':' : '') + m + ':' + String(x % 60).padStart(2, '0'); };
+            caps.replaceChildren(...lista.map(c => {
+                const f = document.createElement('div'), n = document.createElement('span'), t = document.createElement('time');
+                n.textContent = c.name; t.textContent = hora(c.time); f.append(n, t); return f;
+            }));
+        };
         const box = sh.querySelector('.st-sheetbox'); box.style.transform = box.style.transition = ''; box.scrollTop = 0;
         sh.querySelector('.st-cover').style.backgroundImage = coverUrl(it);
         sh.querySelector('.st-dt').textContent = it.title;
