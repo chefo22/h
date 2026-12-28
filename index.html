@@ -8,20 +8,6 @@
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <script>
-    // En móviles la app se ve al 125 % sin tocar el zoom del navegador (se estrecha el ancho de página)
-    (() => {
-        const meta = document.querySelector('meta[name="viewport"]'), original = meta.content;
-        const ajustar = () => {
-            const ancho = screen.width;
-            meta.content = Math.min(screen.width, screen.height) < 600
-                ? original.replace(/width=[^,]+/, 'width=' + Math.round(ancho / 1.25)).replace(/,?\s*(initial|minimum|maximum)-scale=[^,]+/g, '')
-                : original;
-        };
-        ajustar();
-        screen.orientation?.addEventListener('change', ajustar);
-    })();
-    </script>
     <title>Audiobook Pro</title>
     <link rel="manifest" id="manifiesto">
     <script>
