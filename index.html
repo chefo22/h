@@ -991,7 +991,10 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 .st-cred dt{text-align:right;color:#888}
 .st-cred dd{margin:0;text-align:left;color:#ddd;overflow-wrap:anywhere}
 .st-meta{width:100%;margin-bottom:8px}
-.st-syn{margin-bottom:0}
+.st-syn,.st-chaps{margin-bottom:0}
+.st-chaps ol{list-style:none;margin:4px 0 8px;padding:0;text-align:left;font-size:.82rem;color:#ccc}
+.st-chaps li{display:flex;justify-content:space-between;gap:12px;padding:8px 4px;border-bottom:1px solid #ffffff12}
+.st-chaps li span:last-child{color:#888}
 .st-syn p{margin:4px 0 8px;text-align:left;white-space:pre-line;font-size:.82rem;line-height:1.55;color:#ccc;overflow-wrap:anywhere}
 .st-meta summary{display:flex;justify-content:center;align-items:center;gap:4px;list-style:none;cursor:pointer;color:#888;font-size:.75rem;padding:6px}
 .st-meta summary::-webkit-details-marker{display:none}
@@ -1132,6 +1135,7 @@ body.has-store #store-status{min-height:1.3em}
             <div class="st-cover"></div>
             <div class="st-ht st-dt" style="margin-top:10px"></div>
             <dl class="st-cred"></dl>
+            <details class="st-meta st-chaps" style="display:none"><summary>Capítulos<i class="material-icons">expand_more</i></summary><ol></ol></details>
             <details class="st-meta st-syn" style="display:none"><summary>Sinopsis<i class="material-icons">expand_more</i></summary><p></p></details>
             <details class="st-meta"><summary>Detalles<i class="material-icons">expand_more</i></summary><div class="st-ha st-di"></div></details>
             <div class="st-ha" id="st-info" style="font-size:.72rem"></div>
@@ -4939,6 +4943,20 @@ body.has-store #store-status{min-height:1.3em}
         sh.querySelector('.st-dt').textContent = it.title;
         const cred = sh.querySelector('.st-cred');
         sh.querySelector('.st-syn').open = false;
+        const chaps = sh.querySelector('.st-chaps'), ol = chaps.querySelector('ol');
+        chaps.open = false; chaps.style.display = 'none'; ol.textContent = '';
+        getStoreChapterList(it).then(list => {
+            if (!list || !list.length || storeSheetIt !== it) return;
+            ol.textContent = '';
+            list.forEach(ch => {
+                const li = document.createElement('li'), name = document.createElement('span'), time = document.createElement('span');
+                const x = Math.floor(ch.time), two = n => String(n).padStart(2, '0');
+                name.textContent = ch.name;
+                time.textContent = (x >= 3600 ? Math.floor(x / 3600) + ':' : '') + two(Math.floor(x / 60) % 60) + ':' + two(x % 60);
+                li.append(name, time); ol.append(li);
+            });
+            chaps.style.display = '';
+        });
         paintCredits(cred, it, null);
         getStoreCredits(it).then(t => { if (t && storeSheetIt === it) paintCredits(cred, it, t); });
         const mb = it.f.size ? (it.f.size / 1048576).toFixed(0) + ' MB' : '';
