@@ -984,6 +984,12 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 .st-sheetbox .st-cover{width:60%;max-width:240px}
 .st-sheetbox{max-height:90vh;max-height:90dvh;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box}
 .st-sheetbox>*{flex-shrink:0}
+.st-sheetbox .st-dt{white-space:pre-line;overflow:visible;text-overflow:clip;max-width:100%}
+/* la carátula se queda fija; solo se desplaza la información de debajo */
+.st-sheetbox{overflow:hidden}
+.st-sheetbox .st-cover{width:min(60%,240px,34vh)}
+.st-sheetbox>.st-scroll{flex:0 1 auto;min-height:0;width:100%;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;display:flex;flex-direction:column;align-items:center;gap:6px}
+.st-scroll>*{flex-shrink:0}
 .st-grip{width:40px;height:5px;border-radius:3px;background:#555;margin:-8px 0 10px}
 .st-cred{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;width:100%;box-sizing:border-box;margin:10px 0 4px;padding:14px 16px;background:#1f1f1f;border-radius:18px;font-size:.82rem;line-height:1.4;text-align:left}
 .st-cred:empty{display:none}
@@ -1132,6 +1138,7 @@ body.has-store #store-status{min-height:1.3em}
         <div class="st-sheetbox">
             <div class="st-grip" aria-hidden="true"></div>
             <div class="st-cover"></div>
+            <div class="st-scroll">
             <div class="st-ht st-dt" style="margin-top:10px"></div>
             <dl class="st-cred"></dl>
             <div class="st-ha st-di"></div>
@@ -1142,9 +1149,10 @@ body.has-store #store-status{min-height:1.3em}
             </div>
             <div class="st-ha" id="st-dlmsg" style="min-height:1em;font-size:.72rem"></div>
             <button class="st-btn" id="st-cancel" style="width:100%;padding:14px;margin-top:8px;display:none">CANCELAR DESCARGA</button>
-            <details class="st-meta st-syn" style="display:none"><summary>Sinopsis<i class="material-icons">expand_more</i></summary><p></p></details>
             <button class="st-btn" id="st-fin" style="width:100%;padding:12px;background:transparent;color:#888;font-size:.7rem;letter-spacing:1.5px;border-radius:18px;margin-top:2px"></button>
+            <details class="st-meta st-syn" style="display:none"><summary>Sinopsis<i class="material-icons">expand_more</i></summary><p></p></details>
             <details class="st-meta st-chaps" style="display:none"><summary>Capítulos<i class="material-icons">expand_more</i></summary><ol></ol></details>
+            </div>
         </div>
     </div>
     <script>
@@ -1153,7 +1161,7 @@ body.has-store #store-status{min-height:1.3em}
         const sh = document.getElementById('st-sheet'), box = sh.querySelector('.st-sheetbox');
         let y0 = null, dy = 0;
         sh.addEventListener('touchstart', e => {
-            y0 = e.touches.length === 1 && box.scrollTop <= 0 ? e.touches[0].clientY : null; dy = 0;
+            y0 = e.touches.length === 1 && box.querySelector('.st-scroll').scrollTop <= 0 ? e.touches[0].clientY : null; dy = 0;
         }, { passive: true });
         sh.addEventListener('touchmove', e => {
             if (y0 === null) return;
@@ -4974,9 +4982,9 @@ body.has-store #store-status{min-height:1.3em}
 
     function openDetail(it) {
         const sh = document.getElementById('st-sheet'); sh.style.display = 'flex';
-        const box = sh.querySelector('.st-sheetbox'); box.style.transform = box.style.transition = ''; box.scrollTop = 0;
+        const box = sh.querySelector('.st-sheetbox'); box.style.transform = box.style.transition = ''; sh.querySelector('.st-scroll').scrollTop = 0;
         sh.querySelector('.st-cover').style.backgroundImage = coverUrl(it);
-        sh.querySelector('.st-dt').textContent = it.title;
+        sh.querySelector('.st-dt').textContent = it.title.replace(/:\s*/, ':\n');   // salto tras los primeros dos puntos
         const cred = sh.querySelector('.st-cred');
         sh.querySelector('.st-syn').open = false;
         const chaps = sh.querySelector('.st-chaps'), ol = chaps.querySelector('ol');
