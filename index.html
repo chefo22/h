@@ -1227,7 +1227,8 @@ body.has-store #store-status{min-height:1.3em}
         const sh = document.getElementById('st-sheet'), box = sh.querySelector('.st-sheetbox');
         let y0 = null, dy = 0;
         sh.addEventListener('touchstart', e => {
-            y0 = e.touches.length === 1 && box.querySelector('.st-scroll').scrollTop <= 0 ? e.touches[0].clientY : null; dy = 0;
+            const sc = box.querySelector('.st-scroll');   // la carátula y el tirador cierran siempre; la info, solo si está arriba del todo
+            y0 = e.touches.length === 1 && (!sc.contains(e.target) || sc.scrollTop <= 0) ? e.touches[0].clientY : null; dy = 0;
         }, { passive: true });
         sh.addEventListener('touchmove', e => {
             if (y0 === null) return;
@@ -3770,6 +3771,7 @@ body.has-store #store-status{min-height:1.3em}
                     get('storeCoverHD1:', v => { hd = v; });
                     get('storeCover6:', v => { mini = v; });
                     get('storeChap2:', v => { it.chapters = it.chapters || v; });
+                    get('storeCred3:', v => { it.pub = publisherFrom(v); });
                     get('storeDur1:', v => { it.duration = it.duration || v; });
                     st.get('storeDur1:' + k).addEventListener('success', () => {   // última petición del libro
                         if (hd) it.hd = true;
@@ -3886,6 +3888,28 @@ body.has-store #store-status{min-height:1.3em}
     // Color del nombre de la editorial en su fila
     const PUB_COLORS = { ADB: '#fdd835', PLT: '#4a90e2', PNG: '#ff9f43', RBM: '#e5484d' };
     const publisherName = c => c ? (PUBLISHERS[String(c).trim().toUpperCase()] || c) : '';
+    // Editorial a partir de la metadata: se busca una editorial de audiolibros conocida en el copyright y la etiqueta.
+    // Si salen varias, gana la última que se nombra (suele ser la del audio). Para añadir otra, ponla en esta lista.
+    const PUB_BRANDS = [
+        [/audible/, 'Audible'], [/penguin|random house/, 'Penguin Random House'], [/planeta/, 'Planeta'],
+        [/\bsaga\b/, 'Saga Egmont'], [/storytel/, 'Storytel'], [/podimo/, 'Podimo'],
+        [/\brb ?media\b|recorded books|\btantor\b/, 'RB media'], [/harper ?(collins|audio)/, 'HarperCollins'],
+        [/hachette/, 'Hachette'], [/macmillan/, 'Macmillan'], [/simon (&|and) schuster/, 'Simon & Schuster'],
+        [/blackstone/, 'Blackstone'], [/brilliance/, 'Brilliance'], [/bolinda/, 'Bolinda'],
+        [/audiomol/, 'Audiomol'], [/sonolibro/, 'Sonolibro']
+    ];
+    function publisherFrom(c) {
+        if (!c) return null;
+        const tags = c.publisher || [], text = [...(c.copyright || []), ...tags].join(' ').toLowerCase();
+        let found = null, last = -1;
+        PUB_BRANDS.forEach(([re, name]) => {
+            for (const m of text.matchAll(new RegExp(re.source, 'g'))) if (m.index > last) { last = m.index; found = name; }
+        });
+        // ninguna conocida: vale la etiqueta de editorial si es un nombre limpio (no un párrafo de copyright)
+        return found || tags.find(t => t.length <= 60 && !/©|℗|\(c\)|\d{4}/i.test(t)) || null;
+    }
+    // la de la metadata; si el archivo no la trae, el código del nombre
+    const itemPublisher = i => i.pub || (i.note && !/^\d+$/.test(String(i.note).trim()) ? publisherName(String(i.note).trim()) : null);
     function unNote(t) {
         const m = /^(.*?)\s*\(([^()]+)\)\s*$/.exec(t || "");
         return m && m[1].trim() ? { t: m[1].trim(), note: m[2].trim() } : { t: t, note: null };
@@ -4210,11 +4234,14 @@ body.has-store #store-status{min-height:1.3em}
         sagas.forEach(g => g.tag = 'Saga');
         vers.forEach(g => g.tag = g.list.length + ' versiones');
         aut.forEach(g => g.kind = 'author');
-        // 4) misma editorial (código entre paréntesis al final del nombre: PLT, PNG, ADB, RBM…)
+        // 4) misma editorial (metadata del archivo; de respaldo, el código del nombre)
         const pub = [];
-        bucket(items, i => i.note && !/^\d+$/.test(String(i.note).trim()) ? String(i.note).trim().toUpperCase() : null).filter(l => l.length >= 2)
-            .sort((x, y) => cmpEs(publisherName(x[0].note), publisherName(y[0].note)))
-            .forEach(l => pub.push({ name: publisherName(l[0].note), list: l, color: PUB_COLORS[String(l[0].note).trim().toUpperCase()] || null }));   // sin deduplicar contra sagas/autores: es otra dimensión
+        bucket(items, i => { const n = itemPublisher(i); return n && n.toUpperCase(); }).filter(l => l.length >= 2)
+            .sort((x, y) => cmpEs(itemPublisher(x[0]), itemPublisher(y[0])))
+            .forEach(l => {
+                const name = itemPublisher(l[0]), code = Object.keys(PUBLISHERS).find(k => PUBLISHERS[k] === name) || name.toUpperCase();
+                pub.push({ name, list: l, color: PUB_COLORS[code] || null });   // sin deduplicar contra sagas/autores: es otra dimensión
+            });
         pub.forEach(g => g.kind = 'publisher');
         return [...vers, ...sagas, ...aut, ...pub];
     }
@@ -4256,7 +4283,7 @@ body.has-store #store-status{min-height:1.3em}
         // si se sale de pantalla antes de que le toque el turno, se descarta y se reintenta al volver a verse
         // predicción: lo que se ve + las siguientes tarjetas de su fila + las primeras de las filas que están por llegar,
         // así parece que todo estaba cargado sin descargar la tienda entera
-        const sig = JSON.stringify([q, storeList.map(x => x.name), storeItems.map(i => [ik(i), i.title, i.author, i.sid, i.ser, i.idx, i.saga, i.note]), [...storeOwnedState], finishedSet.size, storeItems.map(i => estadoTienda(i).join())]);
+        const sig = JSON.stringify([q, storeList.map(x => x.name), storeItems.map(i => [ik(i), i.title, i.author, i.sid, i.ser, i.idx, i.saga, i.note, i.pub]), [...storeOwnedState], finishedSet.size, storeItems.map(i => estadoTienda(i).join())]);
         if (sig === _storeSig && body.children.length) return;
         const prefetch = (c, near) => {
             const it = c._it; if (!it) return;
@@ -4613,11 +4640,25 @@ body.has-store #store-status{min-height:1.3em}
     const storeAnalysis = {};
     function saveStoreInfo(it, a) {
         const put = (pre, value) => dbPut("settings", { key: pre + ik(it), value }).catch(() => {});
-        if (a.credits) put("storeCred3:", a.credits);
+        if (a.credits) {
+            put("storeCred3:", a.credits);
+            const pub = publisherFrom(a.credits);
+            if (pub && pub !== it.pub) { it.pub = pub; refreshPublishers(); }
+        }
         if (a.chapters) put("storeChap2:", a.chapters);
         const list = Array.isArray(a.chapterList) ? a.chapterList : (a.chapters && a.chapters.has === false ? [] : null);
         if (list) put("storeChapList1:", list);
         if (a.duration > 0) { it.duration = a.duration; put("storeDur1:", a.duration); }
+    }
+    // Reagrupa cuando llegan editoriales nuevas (juntas, y sin molestar mientras se desplaza)
+    let pubTimer = null;
+    function refreshPublishers() {
+        if (pubTimer) return;
+        pubTimer = setTimeout(() => {
+            pubTimer = null;
+            if (window._scrolling || window._viewing) return refreshPublishers();
+            renderStore();
+        }, 5000);
     }
     // Las carátulas de Telegram no abren el audio: la información se va bajando aparte, libro a libro
     let infoRunning = false;
@@ -4851,6 +4892,8 @@ body.has-store #store-status{min-height:1.3em}
             });
         });
         if (!c.author) (t.author || []).forEach(v => add('author', v));
+        const mp = publisherFrom(t) || it.pub;
+        if (mp) c.publisher = [mp];
         const syn = el.parentNode.querySelector('.st-syn');
         syn.querySelector('p').textContent = t.synopsis || '';
         syn.style.display = t.synopsis ? '' : 'none';
