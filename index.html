@@ -985,19 +985,20 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 .st-sheetbox{max-height:90vh;max-height:90dvh;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box}
 .st-sheetbox>*{flex-shrink:0}
 .st-grip{width:40px;height:5px;border-radius:3px;background:#555;margin:-8px 0 10px}
-.st-cred{display:grid;grid-template-columns:1fr 2fr;gap:4px 12px;width:100%;margin:6px 0 2px;font-size:.8rem;line-height:1.35}
-.st-cred dt{text-align:right;color:#888}
-.st-cred dd{margin:0;text-align:left;color:#ddd;overflow-wrap:anywhere}
-.st-meta{width:100%;margin-bottom:8px}
-.st-syn,.st-chaps{margin-bottom:0}
-.st-chaps ol{list-style:none;margin:4px 0 8px;padding:0;text-align:left;font-size:.82rem;color:#ccc}
-.st-chaps li{display:flex;justify-content:space-between;gap:12px;padding:8px 4px;border-bottom:1px solid #ffffff12}
-.st-chaps li span:last-child{color:#888}
-.st-syn p{margin:4px 0 8px;text-align:left;white-space:pre-line;font-size:.82rem;line-height:1.55;color:#ccc;overflow-wrap:anywhere}
-.st-meta summary{display:flex;justify-content:center;align-items:center;gap:4px;list-style:none;cursor:pointer;color:#888;font-size:.75rem;padding:6px}
+.st-cred{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;width:100%;box-sizing:border-box;margin:10px 0 4px;padding:14px 16px;background:#1f1f1f;border-radius:18px;font-size:.82rem;line-height:1.4;text-align:left}
+.st-cred:empty{display:none}
+.st-cred dt{color:#888}
+.st-cred dd{margin:0;color:#eee;overflow-wrap:anywhere}
+.st-di{font-size:.8rem;margin:4px 0}
+.st-meta{width:100%;background:#1f1f1f;border-radius:18px;margin-top:8px}
+.st-meta summary{display:flex;justify-content:space-between;align-items:center;list-style:none;cursor:pointer;color:#ddd;font-size:.85rem;padding:13px 16px}
 .st-meta summary::-webkit-details-marker{display:none}
-.st-meta summary i{font-size:18px;transition:transform .2s}
+.st-meta summary i{font-size:20px;color:#888;transition:transform .2s}
 .st-meta[open] summary i{transform:rotate(180deg)}
+.st-syn p{margin:0;padding:0 16px 14px;text-align:left;white-space:pre-line;font-size:.82rem;line-height:1.55;color:#ccc;overflow-wrap:anywhere}
+.st-chaps ol{list-style:none;margin:0;padding:0 16px 10px;text-align:left;font-size:.82rem;color:#ccc}
+.st-chaps li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid #ffffff12}
+.st-chaps li span:last-child{color:#888}
 /* Botón de la ficha: mismo estilo que "Guardar Cambios" (esquinas grandes, sombra suave del color principal) */
 .st-actions{display:flex;justify-content:center;align-items:center;gap:14px;margin:4px 0}
 .st-ib{width:46px;height:46px;padding:0!important;border-radius:50%;display:flex;align-items:center;justify-content:center;transition:transform .15s ease,box-shadow .2s ease}
@@ -1133,9 +1134,7 @@ body.has-store #store-status{min-height:1.3em}
             <div class="st-cover"></div>
             <div class="st-ht st-dt" style="margin-top:10px"></div>
             <dl class="st-cred"></dl>
-            <details class="st-meta st-chaps" style="display:none"><summary>Capítulos<i class="material-icons">expand_more</i></summary><ol></ol></details>
-            <details class="st-meta st-syn" style="display:none"><summary>Sinopsis<i class="material-icons">expand_more</i></summary><p></p></details>
-            <details class="st-meta"><summary>Detalles<i class="material-icons">expand_more</i></summary><div class="st-ha st-di"></div></details>
+            <div class="st-ha st-di"></div>
             <div class="st-ha" id="st-info" style="font-size:.72rem"></div>
             <div class="st-actions">
                 <button class="st-btn st-ib" id="st-dl" title="Descargar" aria-label="Descargar"><i class="material-icons">download</i></button>
@@ -1143,7 +1142,9 @@ body.has-store #store-status{min-height:1.3em}
             </div>
             <div class="st-ha" id="st-dlmsg" style="min-height:1em;font-size:.72rem"></div>
             <button class="st-btn" id="st-cancel" style="width:100%;padding:14px;margin-top:8px;display:none">CANCELAR DESCARGA</button>
+            <details class="st-meta st-syn" style="display:none"><summary>Sinopsis<i class="material-icons">expand_more</i></summary><p></p></details>
             <button class="st-btn" id="st-fin" style="width:100%;padding:12px;background:transparent;color:#888;font-size:.7rem;letter-spacing:1.5px;border-radius:18px;margin-top:2px"></button>
+            <details class="st-meta st-chaps" style="display:none"><summary>Capítulos<i class="material-icons">expand_more</i></summary><ol></ol></details>
         </div>
     </div>
     <script>
@@ -4458,10 +4459,37 @@ body.has-store #store-status{min-height:1.3em}
 
     // Una sola descarga parcial por libro: de ahí salen la portada y los capítulos
     const storeAnalysis = {};
+    function saveStoreInfo(it, a) {
+        const put = (pre, value) => dbPut("settings", { key: pre + ik(it), value }).catch(() => {});
+        if (a.credits) put("storeCred3:", a.credits);
+        if (a.chapters) put("storeChap2:", a.chapters);
+        const list = Array.isArray(a.chapterList) ? a.chapterList : (a.chapters && a.chapters.has === false ? [] : null);
+        if (list) put("storeChapList1:", list);
+        if (a.duration > 0) { it.duration = a.duration; put("storeDur1:", a.duration); }
+    }
+    // Las carátulas de Telegram no abren el audio: la información se va bajando aparte, libro a libro
+    let infoRunning = false;
+    async function prefetchInfo() {
+        if (infoRunning || !db) return;
+        infoRunning = true;
+        try {
+            for (;;) {
+                const it = storeItems.find(i => !i._infoTried);
+                if (!it) break;
+                if (window._viewing || window._scrolling || coverActive || storeDl.size) { await new Promise(r => setTimeout(r, 2000)); continue; }
+                it._infoTried = true;
+                try {
+                    const c = await dbGet("settings", "storeCred3:" + ik(it));
+                    if (!c || !c.value) { await analyzeOnce(it, false); delete storeAnalysis[ik(it)]; }
+                } catch (e) { console.warn("Información:", e); }
+            }
+        } finally { infoRunning = false; }
+    }
+    setInterval(prefetchInfo, 10000);
     function analyzeOnce(it, force) {
         const k = ik(it);
         if (force) delete storeAnalysis[k];
-        if (!storeAnalysis[k]) storeAnalysis[k] = analyzeNode(it).catch(e => { delete storeAnalysis[k]; throw e; });
+        if (!storeAnalysis[k]) storeAnalysis[k] = analyzeNode(it).then(a => { saveStoreInfo(it, a); return a; }).catch(e => { delete storeAnalysis[k]; throw e; });
         return storeAnalysis[k];
     }
 
@@ -4604,7 +4632,7 @@ body.has-store #store-status{min-height:1.3em}
         const moov = kids(0, b.length).find(x => x.t === 'moov');
         const ilst = child(child(child(moov, 'udta'), 'meta'), 'ilst', 4);
         if (!ilst) return c;
-        const known = { '©ART': 'author', '©wrt': 'narrator', '©nrt': 'narrator', '©pub': 'publisher', '©day': 'year', '©gen': 'genre' };
+        const known = { '©ART': 'author', '©wrt': 'narrator', '©nrt': 'narrator', '©pub': 'publisher', 'cprt': 'copyright', '©cpy': 'copyright', '©day': 'year', '©gen': 'genre' };
         for (const item of kids(ilst.a, ilst.e)) {
             const parts = kids(item.a, item.e), data = parts.find(x => x.t === 'data');
             if (!data) continue;
@@ -4622,7 +4650,7 @@ body.has-store #store-status{min-height:1.3em}
         const { c, add } = creditBag();
         if (!(b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) || b[3] < 3) return c;
         const v = b[3], end = Math.min(b.length, 10 + synchsafe(b, 6));
-        const known = { TPE1: 'author', TCOM: 'narrator', TPUB: 'publisher', TDRC: 'year', TYER: 'year', TCON: 'genre' };
+        const known = { TPE1: 'author', TCOM: 'narrator', TPUB: 'publisher', TCOP: 'copyright', TDRC: 'year', TYER: 'year', TCON: 'genre' };
         let pos = 10;
         if (b[5] & 0x40) pos = 10 + (v >= 4 ? synchsafe(b, 10) : u32(b, 10) + 4);
         while (pos + 10 <= end && b[pos] !== 0) {
@@ -4645,7 +4673,7 @@ body.has-store #store-status{min-height:1.3em}
         return c;
     }
     async function getStoreCredits(it) {
-        const key = "storeCred2:" + ik(it);
+        const key = "storeCred3:" + ik(it);
         try { const c = await dbGet("settings", key); if (c && c.value) return c.value; } catch (e) {}
         try {
             const a = await analyzeOnce(it, false);
@@ -4660,14 +4688,14 @@ body.has-store #store-status{min-height:1.3em}
         String(it.note || '').split(/\s*[,;]\s*/).filter(Boolean).forEach(n => {
             const m = /^(trad(?:\.|uc\S*|uctora?)?|narr(?:\.|a\S*|ador[a]?)?|voz|le[ií]do)(?:\s+(?:de|por))?\s*[:.]?\s+(.+)$/i.exec(n);
             if (m) add(/^trad/i.test(m[1]) ? 'translator' : 'narrator', m[2]);
-            else add(PUBLISHERS[n.toUpperCase()] ? 'publisher' : 'edition', publisherName(n));
+            else if (PUBLISHERS[n.toUpperCase()]) add('publisher', publisherName(n));
         });
         const t = tags || {}, same = (x, y) => normT(x) === normT(y);
-        ['narrator', 'translator', 'publisher', 'year', 'genre'].forEach(k => {
+        ['narrator', 'translator', 'publisher', 'copyright', 'year', 'genre'].forEach(k => {
             if (c[k]) return;
             (t[k] || []).forEach(v => {
                 if (k === 'narrator' && (c.author || []).some(a => same(a, v))) return;   // compositor = autor: no es narrador
-                add(k, k === 'year' ? v.slice(0, 4) : v);
+                add(k, k === 'year' ? v.slice(0, 4) : v.replace(/^\s*(narraci[oó]n|narrad[oa] por|narrador(a)?)\s*:?\s*/i, ''));
             });
         });
         if (!c.author) (t.author || []).forEach(v => add('author', v));
@@ -4675,7 +4703,7 @@ body.has-store #store-status{min-height:1.3em}
         syn.querySelector('p').textContent = t.synopsis || '';
         syn.style.display = t.synopsis ? '' : 'none';
         el.textContent = '';
-        [['author', 'Autor'], ['narrator', 'Narrador'], ['translator', 'Traductor'], ['publisher', 'Editorial'], ['edition', 'Edición'], ['year', 'Año'], ['genre', 'Género']].forEach(([k, label]) => {
+        [['author', 'Autor'], ['narrator', 'Narrador'], ['translator', 'Traductor'], ['publisher', 'Editorial'], ['copyright', 'Copyright'], ['year', 'Año'], ['genre', 'Género']].forEach(([k, label]) => {
             if (!c[k]) return;
             const dt = document.createElement('dt'), dd = document.createElement('dd');
             dt.textContent = label; dd.textContent = c[k].join(', ');
@@ -4946,7 +4974,6 @@ body.has-store #store-status{min-height:1.3em}
 
     function openDetail(it) {
         const sh = document.getElementById('st-sheet'); sh.style.display = 'flex';
-        sh.querySelector('.st-meta').open = false;
         const box = sh.querySelector('.st-sheetbox'); box.style.transform = box.style.transition = ''; box.scrollTop = 0;
         sh.querySelector('.st-cover').style.backgroundImage = coverUrl(it);
         sh.querySelector('.st-dt').textContent = it.title;
@@ -4969,14 +4996,9 @@ body.has-store #store-status{min-height:1.3em}
         paintCredits(cred, it, null);
         getStoreCredits(it).then(t => { if (t && storeSheetIt === it) paintCredits(cred, it, t); });
         const mb = it.f.size ? (it.f.size / 1048576).toFixed(0) + ' MB' : '';
-        const sn = storeList.length > 1 ? ((storeList.find(x => x.id === it.sid) || {}).name || '') : '';
         const paintInfo = () => {
             const el = sh.querySelector('.st-di');
-            el.textContent = [it.ser != null ? (it.saga ? it.saga + ' · ' : '') + 'Libro ' + it.ser + '.' + it.idx + (it.sub != null ? '.' + it.sub : '') : '', publisherName(it.note), mb, it.duration ? fmtRemaining(it.duration) : '', chapterText(it.chapters), sn].filter(Boolean).join(' · ');
-            if (!it.cover) {   // por qué no hay portada: lo que dijo el análisis del propio archivo
-                const dg = storeDiag[it.f.name];
-                el.textContent += (el.textContent ? ' · ' : '') + 'Sin portada en el archivo' + (dg ? ' (' + dg + ')' : '');
-            }
+            el.textContent = [mb, it.duration ? fmtRemaining(it.duration) : ''].filter(Boolean).join(' · ');
         };
         paintInfo();
         if (!it.duration) getStoreDuration(it).then(d => { if (d && storeSheetIt === it && !it._dl) paintInfo(); });
