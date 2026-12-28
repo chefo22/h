@@ -1829,7 +1829,7 @@ body.has-store #store-status{min-height:1.3em}
     const finishedSet = new Set();
     const finChecked = new Set();
     let finishedLoaded = null;
-    const finKey = r => (r.origName || r.name) + '|' + ((r.data && r.data.size) || 0);
+    const finKey = r => (r.origName || r.name) + '|' + (r.storeSize || (r.data && r.data.size) || 0);
     function loadFinished() {
         if (!db) return Promise.resolve();
         if (finishedLoaded) return finishedLoaded;
@@ -2093,6 +2093,7 @@ body.has-store #store-status{min-height:1.3em}
                 const bookData = { 
                     name: file.name, 
                     origName: file._storeOrig || file.name,
+                    storeSize: file._storeSize || null,
                     data: file, 
                     added: new Date().getTime(),
                     metaTitle: meta.title || null,
@@ -2671,12 +2672,52 @@ body.has-store #store-status{min-height:1.3em}
         }, 300);
     }
 
-    fileInput.addEventListener('change', function(e) {
-        const file = e.target.files[0];
-        if (file) {
-            saveToLibrary(file);
-            processAudioFile(file);
+    // ── Cotejo de un archivo local con los de Telegram (tienda, en escucha y biblioteca) ──
+    const nombreSimple = n => claveLibro(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    async function cotejarArchivo(file) {
+        const nombre = nombreSimple(file.name), items = storeItems.filter(i => i.f);
+        const unico = l => l.length === 1 ? l[0] : null;
+        // mismo tamaño exacto: es el mismo archivo aunque le hayan cambiado el nombre
+        const mismoTam = items.filter(i => i.f.size === file.size);
+        let it = mismoTam.find(i => nombreSimple(i.f.name) === nombre) || unico(mismoTam);
+        if (!it) {   // se parece por nombre, o por título y autor, pero no es idéntico: se pregunta
+            const p = parseStoreName(file.name);
+            const parecido = items.find(i => nombreSimple(i.f.name) === nombre)
+                || unico(items.filter(i => i.title && nombreSimple(i.title) === nombreSimple(p.title) && nombreSimple(i.author || '') === nombreSimple(p.author)));
+            if (parecido && await appConfirm('Parece que es «' + parecido.title + '», que ya tienes en Telegram, aunque el archivo no es idéntico. ¿Es el mismo libro?', 'Sí, es el mismo', 'No')) it = parecido;
         }
+        // empezado en la nube pero ya fuera de la tienda: se conserva su nombre para recuperar el progreso
+        const nube = it ? null : [...progressMem.keys(), ...Object.values(_sy.map).map(v => v.n)].find(n => nombreSimple(n) === nombre);
+        const destino = it ? it.f.name : (nube || file.name);
+        const libro = (await allLocalBooks()).find(r => r.data && (nombreSimple(r.name) === nombreSimple(destino) || nombreSimple(r.origName || r.name) === nombreSimple(destino)));
+        const renombrar = n => n === file.name ? file : new File([file], n, { type: file.type, lastModified: file.lastModified });
+        if (libro) {
+            if (libro.data.size === file.size) {
+                appAlert('Este libro ya está en tu biblioteca.');
+                return { file: libro.data.name === libro.name ? libro.data : renombrar(libro.name), guardar: false };
+            }
+            if (!await appConfirm('Ya tienes otra copia de este libro en la biblioteca. ¿Sustituirla por este archivo?', 'Sustituir')) return null;
+        }
+        const nuevo = renombrar(libro ? libro.name : destino);
+        if (it) {
+            nuevo._storeOrig = it.f.name; nuevo._storeSize = it.f.size;
+            nuevo._storeTitle = it.title; nuevo._storeAuthor = it.author === 'Sin autor' ? '' : it.author;
+            let cv = it.cover;
+            if (cv && !cv.startsWith('data:')) { try { cv = await blobToDataURL(await (await fetch(cv)).blob()); } catch (e) { cv = null; } }
+            nuevo._storeCover = cv;
+        }
+        return { file: nuevo, guardar: true };
+    }
+
+    fileInput.addEventListener('change', async function(e) {
+        const elegido = e.target.files[0];
+        e.target.value = '';   // así se puede volver a elegir el mismo archivo
+        if (!elegido) return;
+        let r = { file: elegido, guardar: true };
+        try { r = await cotejarArchivo(elegido); } catch (err) { console.warn('Cotejo:', err); }
+        if (!r) return;
+        if (r.guardar) { saveToLibrary(r.file); setTimeout(renderStore, 1200); }
+        processAudioFile(r.file);
     });    audio.onloadedmetadata = () => {
         if (currentBookFile && isFinite(audio.duration)) {
             updateBookMeta(currentBookFile, { duration: audio.duration });
@@ -3738,7 +3779,7 @@ body.has-store #store-status{min-height:1.3em}
             db.transaction(["books"], "readonly").objectStore("books").openCursor().onsuccess = ev => {
                 const c = ev.target.result;
                 if (c) {
-                    const v = c.value, k = (v.origName || v.name) + '|' + ((v.data && v.data.size) || 0);
+                    const v = c.value, k = finKey(v);
                     const mm = v.data ? metaMem.get(metaKey(v.data)) : null;
                     keys.push(k);
                     storeOwnedState.set(k, bookState(k, getProgressTime(v.name), mm ? mm.duration : null));
@@ -5277,7 +5318,7 @@ body.has-store #store-status{min-height:1.3em}
 
     // ===== Sagas numeradas: al 90 % se descarga el siguiente libro y al terminar empieza solo =====
     const sagaPre = new Set(); let _autoPlayName = null;
-    const bookKeyOf = r => (r.origName || r.name) + '|' + ((r.data && r.data.size) || 0);
+    const bookKeyOf = finKey;
     function allLocalBooks() {
         return new Promise(res => {
             const out = [];
