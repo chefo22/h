@@ -806,12 +806,12 @@
             </div>
             <button class="cfg-go sec" id="tg-sync-btn" onclick="tgSyncToggle()">Sincronizar progreso: OFF</button>
             <details class="cfg-more"><summary><i class="material-icons">send</i>Conexión con Telegram<i class="material-icons chev">expand_more</i></summary>
-                <div class="cfg-sec"><div class="cfg-t">1 · Claves</div><input id="tg-id" inputmode="numeric" autocomplete="off" placeholder="api_id"><input id="tg-hash" autocomplete="off" placeholder="api_hash"><button class="cfg-go sec" onclick="tgSaveCreds().then(()=>alert('Claves guardadas.')).catch(e=>alert(e.message))">Guardar claves</button></div><div class="cfg-sec"><div class="cfg-t">2 · Entrar con QR</div><button class="cfg-go sec" onclick="tgLoginQR()">Mostrar QR</button></div><label class="cfg-opt">Contraseña de 2 pasos<span class="switch"><input type="checkbox" id="sw-pw" onchange="cfgShow('cfg-pw', this.checked)"><span class="slider"></span></span></label><div class="cfg-sec opt" id="cfg-pw"><div class="cfg-t">Contraseña de 2 pasos (si la tienes)</div><input id="tg-pass" type="password" autocomplete="off" placeholder="Contraseña"><button class="cfg-go sec" onclick="tgSubmit()">Enviar</button><button class="cfg-go sec" onclick="location.reload()">Cancelar / reiniciar</button></div><label class="cfg-opt">Pegar sesión de otro dispositivo<span class="switch"><input type="checkbox" id="sw-ses" onchange="cfgShow('cfg-ses', this.checked)"><span class="slider"></span></span></label><div class="cfg-sec opt" id="cfg-ses"><div class="cfg-t">O pegar la sesión de otro dispositivo</div><input id="tg-sess-in" autocomplete="off" placeholder="Sesión copiada"><button class="cfg-go sec" onclick="tgImportSession()">Usar sesión</button></div>
+                <div class="cfg-sec"><div class="cfg-t">1 · Claves</div><input id="tg-id" inputmode="numeric" autocomplete="off" placeholder="api_id"><input id="tg-hash" autocomplete="off" placeholder="api_hash"><button class="cfg-go sec" onclick="tgSaveCreds().then(()=>appAlert('Claves guardadas.')).catch(e=>appAlert(e.message))">Guardar claves</button></div><div class="cfg-sec"><div class="cfg-t">2 · Entrar con QR</div><button class="cfg-go sec" onclick="tgLoginQR()">Mostrar QR</button></div><label class="cfg-opt">Contraseña de 2 pasos<span class="switch"><input type="checkbox" id="sw-pw" onchange="cfgShow('cfg-pw', this.checked)"><span class="slider"></span></span></label><div class="cfg-sec opt" id="cfg-pw"><div class="cfg-t">Contraseña de 2 pasos (si la tienes)</div><input id="tg-pass" type="password" autocomplete="off" placeholder="Contraseña"><button class="cfg-go sec" onclick="tgSubmit()">Enviar</button><button class="cfg-go sec" onclick="location.reload()">Cancelar / reiniciar</button></div><label class="cfg-opt">Pegar sesión de otro dispositivo<span class="switch"><input type="checkbox" id="sw-ses" onchange="cfgShow('cfg-ses', this.checked)"><span class="slider"></span></span></label><div class="cfg-sec opt" id="cfg-ses"><div class="cfg-t">O pegar la sesión de otro dispositivo</div><input id="tg-sess-in" autocomplete="off" placeholder="Sesión copiada"><button class="cfg-go sec" onclick="tgImportSession()">Usar sesión</button></div>
             <label class="cfg-opt">Copiar la sesión de este dispositivo<span class="switch"><input type="checkbox" id="cfg-all" onchange="cfgCopy(this.checked)"><span class="slider"></span></span></label></details>
             <div id="tg-status"></div>
           </div>
         </div>
-        <input id="st-q" placeholder="Buscar en la tienda" oninput="renderStore()">
+        <input id="st-q" type="search" placeholder="Buscar título o autor" aria-label="Buscar en la tienda" enterkeyhint="search" oninput="renderStore()">
         <div id="store-status"></div>
         <div id="library-list">
         </div>
@@ -945,6 +945,22 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 #st-cfg{display:none;gap:8px;padding:4px 4px 8px;flex-wrap:wrap}
 #st-cfg input,#st-q{flex:1;min-width:0;background:#1c1c1c;border:1px solid #333;color:#eee;border-radius:10px;padding:10px 12px;font-size:.85rem}
 #st-q{display:none;margin:0 0 8px;width:100%;box-sizing:border-box}
+#st-q{-webkit-appearance:none;appearance:none;flex:none;height:46px;margin:4px 0 10px;padding:0 16px 0 46px;border-radius:23px;border:1px solid transparent;font:inherit;font-size:.9rem;
+  background:#161616 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23888'%3E%3Cpath d='M15.5 14h-.79l-.28-.27A6.47 6.47 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.500 5 14 7.01 14 9.500 11.99 14 9.500 14z'/%3E%3C/svg%3E") no-repeat 16px center/20px}
+#st-q:focus{border-color:var(--color-principal);box-shadow:0 0 0 3px rgba(var(--color-principal-rgb),.18)}
+#st-q::placeholder{color:#777}
+#st-q::-webkit-search-cancel-button{-webkit-appearance:none;width:18px;height:18px;cursor:pointer;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23999'%3E%3Cpath d='M19 6.4L17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z'/%3E%3C/svg%3E") center/contain}
+/* sin barras de desplazamiento visibles en ninguna parte (se sigue pudiendo desplazar) */
+*{scrollbar-width:none!important}
+*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
+.dlg-back{position:fixed;inset:0;z-index:5000;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;background:#000b;animation:dlgIn .2s ease}
+.dlg-box{width:100%;max-width:320px;box-sizing:border-box;background:#161616;border:1px solid #ffffff14;border-radius:28px;padding:24px 20px 18px;text-align:center;box-shadow:0 20px 50px #000c}
+.dlg-text{margin:0 0 20px;color:#eee;font-size:.95rem;line-height:1.5;overflow-wrap:anywhere}
+.dlg-row{display:flex;gap:10px}
+.dlg-row button{flex:1;border-radius:18px;padding:13px 10px;font:inherit;font-size:.85rem;font-weight:700}
+.dlg-row .dlg-no{background:#222;color:#ddd}
+.dlg-row .dlg-ok,.dlg-row .dlg-ok:hover{background:var(--color-principal);color:#fff}
+@keyframes dlgIn{from{opacity:0}to{opacity:1}}
 .st-btn{background:var(--color-principal);color:#fff;border:0;border-radius:8px;padding:10px 18px;font-weight:700;font-size:.85rem}
 #st-cfg{flex-direction:column;flex-wrap:nowrap;gap:12px;text-align:left}
 #st-cfg input{flex:none;width:100%;box-sizing:border-box;font-size:.95rem;padding:13px 14px}
@@ -1134,6 +1150,27 @@ body.has-store #store-status{min-height:1.3em}
 .cfg-more .opt:not(.ver):not(.abierto){display:none}
 </style>
     <script>document.body.appendChild(document.getElementById('st-cfg'));   // fuera de la tarjeta, para que no lo recorte</script>
+    <script>
+    // Avisos y confirmaciones dentro de la app (sustituyen a los del navegador). Salen de uno en uno.
+    let dialogQueue = Promise.resolve();
+    function appDialog(text, ok, cancel) {
+        const show = () => new Promise(resolve => {
+            const el = (tag, cls, txt) => Object.assign(document.createElement(tag), { className: cls, textContent: txt || '' });
+            const back = el('div', 'dlg-back'), box = el('div', 'dlg-box'), row = el('div', 'dlg-row'), since = Date.now();
+            box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', text);
+            const close = value => { back.remove(); resolve(value); };
+            const button = (label, cls, value) => { const b = el('button', cls, label); b.onclick = e => { e.stopPropagation(); close(value); }; row.append(b); return b; };
+            if (cancel) button(cancel, 'dlg-no', false);
+            const main = button(ok, 'dlg-ok', true);
+            back.onclick = e => { e.stopPropagation(); if (e.target === back && Date.now() - since > 400) close(false); };
+            box.append(el('p', 'dlg-text', text), row); back.append(box); document.body.append(back);
+            main.focus();
+        });
+        return (dialogQueue = dialogQueue.then(show));
+    }
+    function appAlert(text) { return appDialog(String(text), 'Entendido'); }
+    function appConfirm(text, ok = 'Aceptar', cancel = 'Cancelar') { return appDialog(text, ok, cancel); }
+    </script>
     <div id="st-sheet" onclick="if(event.target===this)this.style.display='none'">
         <div class="st-sheetbox">
             <div class="st-grip" aria-hidden="true"></div>
@@ -2381,8 +2418,8 @@ body.has-store #store-status{min-height:1.3em}
                 if (typeof storeDlRestore === 'function') storeDlRestore();
             }
         };
-    }    function deleteFromLibrary(name) {
-        if (!confirm("¿Eliminar este libro de la memoria?")) return;
+    }    async function deleteFromLibrary(name) {
+        if (!await appConfirm('¿Eliminar este libro de la memoria?', 'Eliminar')) return;
         const transaction = db.transaction(["books", "metaCache"], "readwrite");
         const bookStore = transaction.objectStore("books");
         bookStore.get(name).onsuccess = (ev) => {
@@ -2708,7 +2745,7 @@ body.has-store #store-status{min-height:1.3em}
 
     function togglePlay() {
         if (!audio.src) {
-            alert("Por favor, selecciona primero un archivo de audio.");
+            appAlert("Por favor, selecciona primero un archivo de audio.");
             return;
         }
         audio.paused ? audio.play() : audio.pause();
@@ -2918,7 +2955,7 @@ body.has-store #store-status{min-height:1.3em}
 
     function openChaptersModal() {
         if (!audio.src) {
-            alert("Por favor, selecciona primero un archivo de audio.");
+            appAlert("Por favor, selecciona primero un archivo de audio.");
             return;
         }
         const modal = document.getElementById('chapters-wrapper-ui');
@@ -3002,7 +3039,7 @@ body.has-store #store-status{min-height:1.3em}
         return `${hrs}:${min < 10 ? '0' + min : min}:${sec < 10 ? '0' + sec : sec}`;
     }    audio.onerror = () => {
         if (audio.src) {
-            alert("Error: No se pudo reproducir este archivo.");
+            appAlert("Error: No se pudo reproducir este archivo.");
         }
     };    // Lógica para Audio Plano (Compresión Dinámica) y Detector de Silencio
     let audioCtx, source, compressor, analyser, dataArray;
@@ -3033,7 +3070,7 @@ body.has-store #store-status{min-height:1.3em}
     }
 
     function toggleNormalization() {
-        if (!audio.src) { document.getElementById('normalize-vol').checked = false; alert("Carga un audio primero."); return; }
+        if (!audio.src) { document.getElementById('normalize-vol').checked = false; appAlert("Carga un audio primero."); return; }
         initAudioContext();
 
         const isChecked = document.getElementById('normalize-vol').checked;
@@ -3571,7 +3608,7 @@ body.has-store #store-status{min-height:1.3em}
     }
     async function removeStore(id) {
         const s = storeList.find(x => x.id === id);
-        if (!s || !confirm('¿Quitar "' + s.name + '" de tus tiendas?')) return;
+        if (!s || !await appConfirm('¿Quitar "' + s.name + '" de tus tiendas?', 'Quitar')) return;
         storeList = storeList.filter(x => x.id !== id);
         await saveStoreList(); renderStoreList(); loadStore();
     }
@@ -3728,15 +3765,15 @@ body.has-store #store-status{min-height:1.3em}
         const k = ik(it);
         const rec = (await allLocalBooks()).find(r => bookKeyOf(r) === k);
         const done = (storeOwnedState.get(k) || (finishedSet.has(k) ? 'done' : null)) === 'done';
-        if (rec && currentFileName === rec.name) { alert('Este libro está cargado en el reproductor. Ciérralo o cambia de libro primero.'); return; }
+        if (rec && currentFileName === rec.name) { appAlert('Este libro está cargado en el reproductor. Ciérralo o cambia de libro primero.'); return; }
         const t = rec ? getProgressTime(rec.name) : 0;
         const mm = rec && rec.data ? metaMem.get(metaKey(rec.data)) : null, dur = mm ? mm.duration : null;
         if (!done) {
-            if (rec && t > 0 && !isFinished(t, dur) && !confirm('Tienes este libro empezado. Al marcarlo como escuchado se pondrá tu progreso al final. ¿Continuar?')) return;
+            if (rec && t > 0 && !isFinished(t, dur) && !await appConfirm('Tienes este libro empezado. Al marcarlo como escuchado se pondrá tu progreso al final. ¿Continuar?', 'Marcar')) return;
             markFinished(k);
             if (rec && dur) setBookProgress(rec.name, dur);
         } else {
-            if (rec && t > 0 && (isFinished(t, dur) || !dur) && !confirm('Al quitar la marca, el progreso de este libro volverá a cero. ¿Continuar?')) return;
+            if (rec && t > 0 && (isFinished(t, dur) || !dur) && !await appConfirm('Al quitar la marca, el progreso de este libro volverá a cero. ¿Continuar?', 'Quitar marca')) return;
             unmarkFinished(k);
             if (rec && t > 0 && (isFinished(t, dur) || !dur)) setBookProgress(rec.name, 0);
         }
@@ -5062,7 +5099,7 @@ body.has-store #store-status{min-height:1.3em}
         const x = document.createElement('button');
         x.textContent = '✕'; x.setAttribute('aria-label', 'Cancelar descarga');
         x.style.cssText = 'position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:#000b;color:#fff;font-weight:700';
-        x.onclick = e => { e.stopPropagation(); if (confirm('¿Cancelar la descarga?') && d.it._cancel) d.it._cancel(); };
+        x.onclick = async e => { e.stopPropagation(); if (await appConfirm('¿Cancelar la descarga?', 'Cancelar descarga', 'Seguir descargando') && d.it._cancel) d.it._cancel(); };
         c.firstChild.style.position = 'relative'; c.firstChild.appendChild(x);
         c.style.cursor = 'pointer';
         c.onclick = () => { if (d.it) openDetail(d.it); };   // misma ficha que en la tienda: metadatos y progreso en vivo
@@ -5389,7 +5426,7 @@ async function tgGetClient(interactive) {
             phoneNumber: async () => { const v = (document.getElementById('tg-phone').value || '').replace(/[^\d+]/g, ''); if (!v) throw new Error('Escribe tu teléfono con prefijo.'); tgStatus('Pidiendo código a ' + v + '…'); return v; },
             phoneCode: () => new Promise(r => { _tgWaitFor = { r, el: 'tg-code' }; tgStatus('Código enviado. Escríbelo en su campo y pulsa "Enviar".'); }),
             password: () => new Promise(r => { _tgWaitFor = { r, el: 'tg-pass' }; tgStatus('Tu cuenta tiene verificación en 2 pasos: escribe la contraseña y pulsa "Enviar".'); }),
-            onError: async e => { console.warn(e); const m = (e && e.message) || String(e); if (/API_ID_INVALID|API_ID_PUBLISHED_FLOOD/.test(m)) { alert('Telegram: ' + m + '\nRevisa api_id y api_hash y vuelve a pulsar el botón.'); return true; } alert('Telegram: ' + m); return false; }
+            onError: async e => { console.warn(e); const m = (e && e.message) || String(e); if (/API_ID_INVALID|API_ID_PUBLISHED_FLOOD/.test(m)) { appAlert('Telegram: ' + m + '\nRevisa api_id y api_hash y vuelve a pulsar el botón.'); return true; } appAlert('Telegram: ' + m); return false; }
         });
         await dbPut('settings', { key: 'tgSession', value: c.session.save() });   // la sesión se queda solo en este dispositivo
     }
@@ -5433,8 +5470,8 @@ async function tgShowSession() {
 function tgCopySession() {
     const t = document.getElementById('tg-sess-out'); t.focus(); t.select(); t.setSelectionRange(0, 99999);
     let ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
-    if (!ok && navigator.clipboard) navigator.clipboard.writeText(t.value).then(() => alert('Sesión copiada.'));
-    else alert(ok ? 'Sesión copiada.' : 'Mantén pulsado el texto y elige Copiar.');
+    if (!ok && navigator.clipboard) navigator.clipboard.writeText(t.value).then(() => appAlert('Sesión copiada.'));
+    else appAlert(ok ? 'Sesión copiada.' : 'Mantén pulsado el texto y elige Copiar.');
 }
 async function tgImportSession() {
     const v = (document.getElementById('tg-sess-in').value || '').trim();
@@ -5444,8 +5481,8 @@ async function tgImportSession() {
 }
 async function tgLoginQR() { tgStatus('Conectando con Telegram… espera unos segundos.'); _tgQR = true; try { await tgLogin(); } finally { _tgQR = false; } }
 async function tgLogin() {
-    try { await tgSaveCreds(); await tgGetClient(true); tgStatus('Telegram conectado.'); if (document.getElementById('cfg-all').checked) await tgShowSession(); alert('Telegram conectado.'); loadStore(); }
-    catch (e) { _tgc = null; const m = (e && e.message) || String(e); if (!/API_ID_INVALID/.test(m)) alert('Telegram: ' + m); }
+    try { await tgSaveCreds(); await tgGetClient(true); tgStatus('Telegram conectado.'); if (document.getElementById('cfg-all').checked) await tgShowSession(); appAlert('Telegram conectado.'); loadStore(); }
+    catch (e) { _tgc = null; const m = (e && e.message) || String(e); if (!/API_ID_INVALID/.test(m)) appAlert('Telegram: ' + m); }
 }
 
 async function tgEntity(c, ref) {
@@ -5492,7 +5529,7 @@ function tgNode(c, m, name, size, ts) {
                 if (!st.dead && st.h.end) st.h.end();
             } catch (e) {
                 console.warn('tg download', e);
-                if (!window._tgAlerted) { window._tgAlerted = 1; alert('Telegram (descarga): ' + ((e && e.message) || e)); }   // diagnóstico; se puede quitar cuando funcione
+                if (!window._tgAlerted) { window._tgAlerted = 1; appAlert('Telegram (descarga): ' + ((e && e.message) || e)); }   // diagnóstico; se puede quitar cuando funcione
                 if (!st.dead && st.h.error) st.h.error(e);
             }
         }, 0);
@@ -5538,8 +5575,8 @@ async function tgSyncToggle() {
         if (!_sy.on) { const c = await tgGetClient(false); await syncFetch(c); }   // comprueba que Telegram está conectado
         _sy.on = !_sy.on; await dbPut('settings', { key: 'tgSyncOn', value: _sy.on }); try { localStorage.setItem('audiobook_tgsync_on', _sy.on ? '1' : '0'); } catch (e) {} syncLabel();
         if (_sy.on) await syncPull(); else renderRemote();
-        alert(_sy.on ? 'Sincronización activada. Se guarda en tus Mensajes guardados de Telegram, en un mensaje que empieza por ' + SYNC_TAG + '. No lo borres. Actívala también en el otro dispositivo.' : 'Sincronización desactivada.');
-    } catch (e) { alert('Primero conecta Telegram en este dispositivo. ' + ((e && e.message) || '')); }
+        appAlert(_sy.on ? 'Sincronización activada. Se guarda en tus Mensajes guardados de Telegram, en un mensaje que empieza por ' + SYNC_TAG + '. No lo borres. Actívala también en el otro dispositivo.' : 'Sincronización desactivada.');
+    } catch (e) { appAlert('Primero conecta Telegram en este dispositivo. ' + ((e && e.message) || '')); }
 }
 // Formato de línea: segundos ⇥ fecha ⇥ duración ⇥ nombre del archivo
 function syncParse(t, m) {
@@ -5731,7 +5768,7 @@ function remoteCard(v) {
     th.onclick = () => {
         const it = storeItems.find(x => x.f.name === v.n);   // la versión actual del libro
         if (reorderMode) { reorderMode = false; list.classList.remove('reorder-mode'); return; }
-        if (!it) { alert('Este libro no está descargado aquí y no aparece en la tienda cargada.'); return; }
+        if (!it) { appAlert('Este libro no está descargado aquí y no aparece en la tienda cargada.'); return; }
         // un libro ya empezado se abre directo en el reproductor (en streaming, desde donde lo dejaste), sin pasar por la ficha
         const sw = navigator.serviceWorker && navigator.serviceWorker.controller;
         if (it.f.msgId && sw) {
@@ -5757,8 +5794,8 @@ function resetButton(name, key) {
     return b;
 }
 async function clearProgress(name, key) {
-    if (currentFileName === name) { alert('Este libro está cargado en el reproductor. Cambia de libro primero.'); return false; }
-    if (!confirm('¿Borrar el progreso de este libro' + (_sy.on ? ' en todos los dispositivos' : '') + '?')) return false;
+    if (currentFileName === name) { appAlert('Este libro está cargado en el reproductor. Cambia de libro primero.'); return false; }
+    if (!await appConfirm('¿Borrar el progreso de este libro' + (_sy.on ? ' en todos los dispositivos' : '') + '?', 'Borrar')) return false;
     if (key) unmarkFinished(key);
     setBookProgress(name, 0);
     if (_sy.on) { const h = syncHash(name); _sy.map[h] = syncEntry(name, 0, progressSaved.get(name)); syncFlush(); }
@@ -5921,7 +5958,7 @@ audio.addEventListener('pause', () => { if (_sy.on && Object.keys(_sy.dirty).len
             const p = parseStoreName(h.name);
             card._titulo = p.title + (p.note ? ' (' + String(p.note).replace(/^\(|\)$/g, '') + ')' : '');
             rotular(card, card._titulo, p.author);
-            card.firstChild.onclick = () => abrir(h).catch(() => alert('No se pudo abrir el archivo. Vuelve a vincular la carpeta.'));
+            card.firstChild.onclick = () => abrir(h).catch(() => appAlert('No se pudo abrir el archivo. Vuelve a vincular la carpeta.'));
             tarjetas.set(h, card); vista.observe(card);
         }
         return card;
@@ -6049,7 +6086,7 @@ audio.addEventListener('pause', () => { if (_sy.on && Object.keys(_sy.dirty).len
             const it = enTienda(n);
             abrir(local.get(clave(n)), it ? it.f.name : n).catch(err => {
                 console.warn(err);
-                if (it) stream(it); else alert('No se pudo abrir el archivo. Vuelve a vincular la carpeta.');
+                if (it) stream(it); else appAlert('No se pudo abrir el archivo. Vuelve a vincular la carpeta.');
             });
             break;
         }
