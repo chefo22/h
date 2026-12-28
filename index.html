@@ -2195,7 +2195,8 @@ body.has-store #store-status{min-height:1.3em}
                 const th = c.querySelector('.book-thumb'); if (!th) return;
                 // el círculo (y los demás iconos de la carátula) esperan a que el libro termine de abrirse y aparecen expandiéndose
                 th.querySelectorAll('.status-dot, .cloud-tag, .reset-btn-mini').forEach(d => d.animate([{ opacity: 0, scale: .2 }, { opacity: 1, scale: 1.18, offset: .5 }, { scale: .94, offset: .72 }, { scale: 1.04, offset: .87 }, { opacity: 1, scale: 1 }], { duration: 1100, delay: delay + 850, easing: 'ease-in-out', fill: 'backwards' }));
-                th.querySelectorAll('.status-dot').forEach(d => d.animate([{ boxShadow: '0 0 0 0 rgba(255,236,200,.7)' }, { boxShadow: '0 0 0 12px rgba(255,236,200,0)' }], { duration: 900, delay: delay + 1350, easing: 'ease-out' }));
+                // halo de luz; la sombra oscura entra a la vez, poco a poco, y acaba igual que en reposo (sin saltos)
+                th.querySelectorAll('.status-dot').forEach(d => d.animate([{ boxShadow: '0 0 0 0 rgba(17,17,17,0), 0 0 0 0 rgba(0,0,0,0), 0 0 0 0 rgba(255,236,200,.7)' }, { boxShadow: '0 0 0 2px rgba(17,17,17,.6), 0 2px 6px 0 rgba(0,0,0,.3), 0 0 0 7px rgba(255,236,200,.45)', offset: .5 }, { boxShadow: '0 0 0 2px rgba(17,17,17,1), 0 4px 10px 0 rgba(0,0,0,.5), 0 0 0 14px rgba(255,236,200,0)' }], { duration: 1400, delay: delay + 850, easing: 'ease-out', fill: 'backwards' }));
                 if (LIGERO) return;
                 const luz = document.createElement('span');
                 luz.style.cssText = 'position:absolute;inset:0;pointer-events:none;border-radius:inherit;overflow:hidden;background:linear-gradient(105deg,transparent 35%,rgba(255,236,200,.35) 50%,transparent 65%) no-repeat;background-position:-300px 0;background-size:100% 100%';
