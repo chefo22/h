@@ -953,6 +953,19 @@ body.has-mini-player .player-container:not(.player-active) #library-container{pa
 /* sin barras de desplazamiento visibles en ninguna parte (se sigue pudiendo desplazar) */
 *{scrollbar-width:none!important}
 *::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
+/* animación al abrir el reproductor y la ficha: se lanza sola cada vez que pasan de ocultos a visibles */
+#st-sheet{animation:dlgIn .25s ease}
+#st-sheet .st-sheetbox{animation:sheetUp .36s cubic-bezier(.2,.8,.2,1)}
+#player-ui-container,#quick-settings-row{animation:playerIn .42s cubic-bezier(.2,.8,.2,1)}
+@keyframes sheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
+@keyframes playerIn{from{opacity:0;transform:translateY(48px) scale(.97)}to{opacity:1;transform:none}}
+.cargando-libro{position:fixed;inset:0;z-index:4900;display:flex;align-items:center;justify-content:center;background:#0009;animation:dlgIn .2s ease}
+.cargando-libro div{display:flex;align-items:center;gap:12px;background:#161616;border-radius:22px;padding:16px 22px;font-size:.9rem;color:#eee}
+.cargando-libro span{width:18px;height:18px;border-radius:50%;border:2px solid #444;border-top-color:var(--color-principal);animation:girar .8s linear infinite}
+@keyframes girar{to{transform:rotate(360deg)}}
+.nube-adios{position:absolute;left:6px;bottom:6px;z-index:3;display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;pointer-events:none;animation:nubeAdios 1.4s ease .4s forwards}
+.nube-adios .material-icons{font-size:14px}
+@keyframes nubeAdios{0%{transform:none;opacity:1}35%{transform:scale(1.7);opacity:1}100%{transform:translateY(-34px) scale(.3);opacity:0}}
 .dlg-back{position:fixed;inset:0;z-index:5000;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;background:#000b;animation:dlgIn .2s ease}
 .dlg-box{width:100%;max-width:320px;box-sizing:border-box;background:#161616;border:1px solid #ffffff14;border-radius:28px;padding:24px 20px 18px;text-align:center;box-shadow:0 20px 50px #000c}
 .dlg-text{margin:0 0 20px;color:#eee;font-size:.95rem;line-height:1.5;overflow-wrap:anywhere}
@@ -2018,10 +2031,12 @@ body.has-store #store-status{min-height:1.3em}
         dbRequest.onerror = (e) => console.error("Error IndexedDB:", e);
     }
 
-    initDB();    function saveToLibrary(file) {
+    initDB();    function saveToLibrary(file, quiet) {
+        let terminado; const guardado = new Promise(r => terminado = r);
         if (!db) {
+            terminado(false);
             timerMsg.textContent = "Error: BD no lista";
-            return;
+            return guardado;
         }
 
         // --- UI Optimista: Sensación de velocidad instantánea ---
@@ -2029,7 +2044,7 @@ body.has-store #store-status{min-height:1.3em}
         const tempId = 'opt-' + Date.now();
         let tempCard = null;
         
-        if (list) {
+        if (list && !quiet) {
             tempCard = document.createElement('div');
             tempCard.className = 'book-card';
             tempCard.id = tempId;
@@ -2106,6 +2121,7 @@ body.has-store #store-status{min-height:1.3em}
                 transaction.oncomplete = () => {
                     timerMsg.textContent = "Guardado permanentemente ✓";
                     displayLibrary();
+                    terminado(true);
                     setTimeout(() => timerMsg.textContent = "", 3000);
                 };
 
@@ -2113,6 +2129,7 @@ body.has-store #store-status{min-height:1.3em}
                     console.error("Error al guardar:", e);
                     timerMsg.textContent = "Error al guardar libro";
                     if (tempCard) tempCard.remove();
+                    terminado(false);
                 };
             }, 50);
         };
@@ -2120,6 +2137,7 @@ body.has-store #store-status{min-height:1.3em}
         getBookMeta(file)
             .then(m => doSave({ title: m.title, artist: m.artist, cover: m.cover }))
             .catch(() => doSave({}));
+        return guardado;
     }    const canon = new Map(); let canonP = null, canonT = null;
     function loadCanon() {
         if (!db) return Promise.resolve();
@@ -2706,18 +2724,41 @@ body.has-store #store-status{min-height:1.3em}
             if (cv && !cv.startsWith('data:')) { try { cv = await blobToDataURL(await (await fetch(cv)).blob()); } catch (e) { cv = null; } }
             nuevo._storeCover = cv;
         }
-        return { file: nuevo, guardar: true };
+        const nubeAntes = !libro && (getProgressTime(destino) > 0 || ((_sy.map[syncHash(destino)] || {}).t > 0));
+        return { file: nuevo, guardar: true, nube: nubeAntes };
+    }
+
+    // La nubecita se despide sobre la tarjeta ya guardada
+    function despedirNube(nombre, intentos = 40) {
+        const card = [...document.querySelectorAll('#library-list .item-reorderable')].find(c => c.dataset.id === nombre);
+        if (!card) { if (intentos) setTimeout(() => despedirNube(nombre, intentos - 1), 150); return; }
+        card.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+        const nube = document.createElement('div');
+        nube.className = 'nube-adios';
+        nube.innerHTML = '<i class="material-icons">cloud_queue</i>';
+        const th = card.querySelector('.book-thumb');
+        th.style.position = 'relative';
+        th.appendChild(nube);
+        nube.addEventListener('animationend', () => nube.remove());
     }
 
     fileInput.addEventListener('change', async function(e) {
         const elegido = e.target.files[0];
         e.target.value = '';   // así se puede volver a elegir el mismo archivo
         if (!elegido) return;
-        let r = { file: elegido, guardar: true };
-        try { r = await cotejarArchivo(elegido); } catch (err) { console.warn('Cotejo:', err); }
+        const espera = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'cargando-libro' }));
+        espera.setAttribute('role', 'status');
+        espera.innerHTML = '<div><span></span>Añadiendo libro…</div>';
+        let r = { file: elegido, guardar: true }, ok = true;
+        try {
+            try { r = await cotejarArchivo(elegido); } catch (err) { console.warn('Cotejo:', err); }
+            if (r && r.guardar) ok = await saveToLibrary(r.file, true);   // primero se guarda entero; después se muestra
+        } finally { espera.remove(); }
         if (!r) return;
-        if (r.guardar) { saveToLibrary(r.file); setTimeout(renderStore, 1200); }
-        processAudioFile(r.file);
+        if (!ok) { appAlert('No se pudo guardar el libro. Comprueba que queda espacio en el móvil.'); return; }
+        if (r.guardar) setTimeout(renderStore, 1200);
+        if (r.nube) despedirNube(r.file.name);   // era de la nube: solo se va el icono
+        else processAudioFile(r.file);
     });    audio.onloadedmetadata = () => {
         if (currentBookFile && isFinite(audio.duration)) {
             updateBookMeta(currentBookFile, { duration: audio.duration });
