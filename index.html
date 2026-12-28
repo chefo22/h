@@ -4004,6 +4004,14 @@ body.has-store #store-status{min-height:1.3em}
         if (it.cover) { setCardImg(th, it, instant); return; }
         if (!th.querySelector('.st-ph')) th.insertAdjacentHTML('afterbegin', '<i class="material-icons st-ph" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:2.5rem;opacity:.18">headset</i>');
     }
+    // Círculo de la tienda: en la biblioteca, escuchado, o en escucha aunque no esté descargado
+    function estadoTienda(it) {
+        const k = ik(it), propio = storeOwnedState.get(k);
+        if (propio) return [propio, storeOwnedPct.get(k)];
+        if (finishedSet.has(k)) return ['done'];
+        const nube = _sy.map[syncHash(it.f.name)] || {}, t = getProgressTime(it.f.name) || nube.t || 0;
+        return t > 0 ? ['doing', dotPct(t, it.duration || nube.d)] : [null];
+    }
     function mkCard(it, obs) {
         const d = document.createElement('div'); d.className = 'book-card';
         d.innerHTML = '<div class="book-thumb"></div><div class="book-label"></div>';
@@ -4017,8 +4025,8 @@ body.has-store #store-status{min-height:1.3em}
         if (it.cover || it._done) paintCardImg(th, it, true);
         else th.classList.add('st-skel');
         // sin círculo = solo en la tienda; en la biblioteca (anillo / mitad / ✓); finalizado se recuerda aunque se borre
-        { const k = ik(it), st = storeOwnedState.get(k) || (finishedSet.has(k) ? 'done' : null);
-          if (st) th.insertAdjacentHTML('beforeend', '<div class="status-dot st-own s-' + st + '"' + (st === 'doing' ? ' style="--p:' + storeOwnedPct.get(k) + '"' : '') + '></div>'); }
+        { const [st, pct] = estadoTienda(it);
+          if (st) th.insertAdjacentHTML('beforeend', '<div class="status-dot st-own s-' + st + '"' + (st === 'doing' ? ' style="--p:' + pct + '"' : '') + '></div>'); }
         lb.appendChild(stLine((it.title || '').toUpperCase(), false));
         lb.appendChild(stLine((it.author || '').toUpperCase(), true));
         d.onclick = () => openDetail(it);
@@ -4231,7 +4239,7 @@ body.has-store #store-status{min-height:1.3em}
         // si se sale de pantalla antes de que le toque el turno, se descarta y se reintenta al volver a verse
         // predicción: lo que se ve + las siguientes tarjetas de su fila + las primeras de las filas que están por llegar,
         // así parece que todo estaba cargado sin descargar la tienda entera
-        const sig = JSON.stringify([q, storeList.map(x => x.name), storeItems.map(i => [ik(i), i.title, i.author, i.sid, i.ser, i.idx, i.saga, i.note]), [...storeOwnedState], finishedSet.size]);
+        const sig = JSON.stringify([q, storeList.map(x => x.name), storeItems.map(i => [ik(i), i.title, i.author, i.sid, i.ser, i.idx, i.saga, i.note]), [...storeOwnedState], finishedSet.size, storeItems.map(i => estadoTienda(i).join())]);
         if (sig === _storeSig && body.children.length) return;
         const prefetch = (c, near) => {
             const it = c._it; if (!it) return;
