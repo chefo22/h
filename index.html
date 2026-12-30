@@ -922,6 +922,9 @@
 /* Reproductor en vertical: conserva el margen superior; si falta alto, encoge la portada */
 @media (orientation: portrait){
 .player-container.player-active{box-sizing:border-box;margin:calc(14px + env(safe-area-inset-top,0px)) auto calc(8px + env(safe-area-inset-bottom,0px));max-height:calc(100dvh / var(--z,1) - 22px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+/* Anclado a la pantalla: ni el centrado ni un desplazamiento de la página pueden subirlo */
+.player-container.player-active{position:fixed;top:calc(14px + env(safe-area-inset-top,0px));left:0;right:0;margin:0 auto!important}
+body::after{content:"v9";position:fixed;right:4px;bottom:2px;font-size:9px;opacity:.45;pointer-events:none}
 .player-active > *{flex-shrink:0}
 .player-active #player-ui-container{display:flex!important;flex-direction:column;flex:0 1 auto;min-height:0}
 .player-active #player-ui-container > *{flex-shrink:0}
