@@ -938,6 +938,19 @@
     </script>
     <audio id="audio-player"></audio>
     <style>
+/* Reproductor en vertical: margen superior fijo; si falta alto, encoge la portada */
+@media (orientation: portrait){
+.player-container.player-active{box-sizing:border-box;position:fixed;top:calc(14px + env(safe-area-inset-top,0px));left:0;right:0;margin:0 auto!important;max-height:calc(100dvh / var(--z,1) - 22px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+.player-active > *{flex-shrink:0}
+.player-active #player-ui-container{display:flex!important;flex-direction:column;flex:0 1 auto;min-height:0}
+.player-active #player-ui-container > *{flex-shrink:0}
+.player-active #player-ui-container > .book-info{display:flex;flex-direction:column;flex:0 1 auto;min-height:0}
+.player-active .book-info > *{flex-shrink:0}
+.player-active .book-info > #cover-container{flex:0 1 270px;height:270px;min-height:120px}
+.player-active #cover-art{display:block;margin:0 auto;height:100%!important;width:auto!important;max-width:100%;aspect-ratio:1}
+}
+</style>
+    <style>
 @property --fb{syntax:'<length>';inherits:false;initial-value:0px}
 @property --ft{syntax:'<length>';inherits:false;initial-value:0px}
 .player-container:not(.player-active) #library-container{max-height:calc(100dvh - 5rem - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow-y:auto;scrollbar-width:none;box-sizing:border-box;padding-bottom:22px;
